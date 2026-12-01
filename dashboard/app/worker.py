@@ -5,7 +5,7 @@ import time
 
 import httpx
 
-from . import config, db, proxmox, traefik_cfg
+from . import config, db, history, proxmox, traefik_cfg
 from .cloudflare import CFError, client as cf, fetch_cf_ips
 from .transip import TransIPError, client as transip, public_ip
 
@@ -45,6 +45,10 @@ async def check_health():
     results = await asyncio.gather(*(_tcp_check(h["target_host"], h["target_port"]) for h in hosts))
     now = time.time()
     state["health"] = {h["id"]: {"up": up, "ms": ms, "checked": now} for h, (up, ms) in zip(hosts, results)}
+    history.record(state["health"], now)
+    if now - state.get("history_pruned", 0) > 3600:
+        state["history_pruned"] = now
+        history.prune(now)
     try:
         async with httpx.AsyncClient(timeout=3) as c:
             r = await c.get(f"{config.TRAEFIK_API}/ping")

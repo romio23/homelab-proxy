@@ -1,6 +1,6 @@
 # Homelab Proxy
 
-**Versie 1.2.0.** Het versienummer staat in het dashboard (zijbalk en pagina *Systeem*) en het
+**Versie 1.3.0.** Het versienummer staat in het dashboard (zijbalk en pagina *Systeem*) en het
 installatiescript toont bij een update "versie X → Y". Wijzigingen per versie: zie [Wat is er nieuw](#wat-is-er-nieuw).
 
 Reverse proxy voor je homelab: **Traefik** doet het proxy-werk en haalt Let's Encrypt-certificaten
@@ -321,6 +321,7 @@ Een herkende aanvaller wordt standaard 4 uur geblokkeerd.
 | Versie | Wijzigingen |
 | --- | --- |
 | 1.1.0 | **SSO-apps (OpenID Connect):** Authelia werkt nu ook als inlogdienst voor apps zoals Proxmox VE, Synology DSM, Nextcloud en Grafana (tabblad *SSO-apps* bij MFA-login, met instelwaarden per app). De knop *Test* toont een 403 bij Cloudflare- en tunnel-hosts nu als verwacht in plaats van als fout. |
+| 1.3.0 | **Bereikbaarheidsgeschiedenis:** per host de uptime van de laatste 24 uur in het overzicht, met een 24-uurs-balk, uptime over 7 dagen en de laatste storingen (klik op het percentage). **Prowl** als meldingskanaal. **Privé GitHub-repo:** optioneel `GITHUB_TOKEN` voor installatie, updateknop en versiecontrole. |
 | 1.2.0 | **Meldingen** (mail, ntfy, Telegram, Prowl of webhook bij storingen, aflopende certificaten, pieken in geblokkeerde verzoeken, nieuwe versies), **updatemelding en updateknop** in het dashboard, **back-ups maken, downloaden, uploaden en herstellen** in het dashboard. Landendatabase wordt nu altijd klaargezet. |
 | 1.0.0 | Eerste versie met versienummer. Traefik met TransIP- en Cloudflare-DNS, Let's Encrypt (wildcards), Proxmox-koppeling, poortdetectie, Cloudflare Tunnel/Access, MFA met Authelia, CrowdSec met landblokkering, installer vanaf GitHub of zip. Nieuw erbij: Home Assistant-sjabloon met `trusted_proxies`-blok, knop *Test* per host (HTTP en WebSocket, rechtstreeks en via Traefik), en een zelfgekozen dashboardwachtwoord wordt niet meer op het eindscherm getoond. |
 

@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import (activity, authelia, backup, certs, config, db, hosttest, notify, oidc, proxmox, scan, security,
+from . import (activity, authelia, backup, certs, config, db, history, hosttest, notify, oidc, proxmox, scan, security,
                traefik_cfg, updater, worker)
 from .version import __version__
 from .cloudflare import CFError, client as cf
@@ -118,6 +118,7 @@ async def me(request: Request):
 # ---------------- overzicht ----------------
 def _hosts_full() -> list[dict]:
     cert_list = certs.list_certs()["certs"]
+    up24 = history.uptime_all(24)
     rows = db.query(
         "SELECT h.*, d.name AS domain, d.wildcard, d.dns_provider FROM hosts h JOIN domains d ON d.id=h.domain_id "
         "ORDER BY d.name, h.subdomain")
@@ -125,6 +126,7 @@ def _hosts_full() -> list[dict]:
         h["fqdn"] = traefik_cfg.fqdn(h["subdomain"], h["domain"])
         h["target"] = f"{h['target_scheme']}://{h['target_host']}:{h['target_port']}"
         h["health"] = worker.state["health"].get(h["id"])
+        h["uptime24"] = up24.get(h["id"])
         c = certs.covers(cert_list, h["fqdn"])
         h["cert"] = {"main": c["main"], "days_left": c.get("days_left"), "staging": c.get("staging")} if c else None
         h["has_auth"] = bool(h.pop("auth_hash", None))
@@ -328,6 +330,13 @@ async def update_host(hid: int, b: HostIn):
     db.log("info", "hosts", f"Host #{hid} bijgewerkt")
     await _apply("host bijgewerkt")
     return {"ok": True}
+
+
+@app.get("/api/hosts/{hid}/history")
+async def host_history(hid: int):
+    if not db.one("SELECT id FROM hosts WHERE id=?", (hid,)):
+        raise HTTPException(404, "Host niet gevonden")
+    return history.detail(hid)
 
 
 @app.post("/api/hosts/{hid}/toggle")

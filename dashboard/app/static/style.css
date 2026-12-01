@@ -187,3 +187,6 @@ pre.code { background: #1b1b1b; padding: 14px; margin: 0; overflow: auto; max-he
 .tstep.info .ti { background: rgba(80,160,255,.18); color: #5aa0ff; }
 .tstep.bad .ti { background: rgba(240,80,80,.18); color: var(--bad); }
 .tstep code { word-break: break-all; }
+
+a.uptime{cursor:pointer;font-weight:600;text-decoration:none}
+a.uptime.ok{color:var(--ok)}a.uptime.warn{color:var(--warn)}a.uptime.bad{color:var(--bad)}

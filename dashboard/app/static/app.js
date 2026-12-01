@@ -120,13 +120,14 @@ function drawHosts(o) {
   const hosts = o.hosts.filter((h) => !q || `${h.fqdn} ${h.target} ${h.pve_name || ""}`.toLowerCase().includes(q));
   if (!o.hosts.length) { $("#hostTable").innerHTML = `<div class="empty">Nog geen hosts gepubliceerd.<br><br><button class="btn primary" onclick="hostModal()">+ Host toevoegen</button> &nbsp; <button class="btn" onclick="go('proxmox')">Kies uit Proxmox</button></div>`; return; }
   $("#hostTable").innerHTML = `<table><thead><tr>
-      <th></th><th>Hostnaam</th><th>Doel</th><th>Bron</th><th>Certificaat</th><th>Beveiliging</th><th></th></tr></thead><tbody>
+      <th></th><th>Hostnaam</th><th>Uptime 24u</th><th>Doel</th><th>Bron</th><th>Certificaat</th><th>Beveiliging</th><th></th></tr></thead><tbody>
     ${hosts.map((h) => {
       const up = h.health ? h.health.up : null;
       const sec = h.system ? `<span class="badge ok">MFA-portaal</span>` : [h.mfa ? `<span class="badge ok" title="${h.mfa_bypass ? "Zonder MFA: " + esc(h.mfa_bypass) : ""}">🔐 MFA</span>` : "", h.has_auth ? `<span class="badge info">login</span>` : "", h.ip_allow ? `<span class="badge info" title="${esc(h.ip_allow)}">IP-filter</span>` : ""].filter(Boolean).join(" ") || `<span class="sub">publiek</span>`;
       return `<tr class="${h.enabled ? "" : "off"}">
         <td><span class="dot ${up === null ? "" : up ? "ok" : "bad"}" title="${up === null ? "nog niet gecontroleerd" : up ? `bereikbaar (${h.health.ms} ms)` : "doel niet bereikbaar"}"></span></td>
         <td><a class="fqdn" href="https://${esc(h.fqdn)}" target="_blank" rel="noopener">${esc(h.fqdn)}</a>${h.enabled ? "" : ' <span class="badge">uit</span>'}<div class="sub"><span class="badge ${VIA[h.expose || "direct"][1]}">${VIA[h.expose || "direct"][0]}</span>${h.cf_access ? ' <span class="badge ok">CF Access</span>' : ""} · ${h.manage_dns ? "DNS automatisch" : "DNS handmatig"}</div></td>
+        <td>${h.uptime24 == null ? '<span class="sub">–</span>' : `<a class="uptime ${h.uptime24 >= 99.5 ? "ok" : h.uptime24 >= 95 ? "warn" : "bad"}" onclick="hostHistory(${h.id}, '${esc(h.fqdn)}')" title="Klik voor de geschiedenis">${h.uptime24}%</a>`}</td>
         <td><code>${esc(h.target)}</code></td>
         <td>${h.pve_vmid ? `<span class="badge">${h.pve_type === "lxc" ? "CT" : "VM"} ${h.pve_vmid}</span> ${esc(h.pve_name || "")}<div class="sub">${esc(h.pve_node || "")}${h.follow_ip ? " · volgt IP" : ""}</div>` : `<span class="sub">handmatig</span>`}</td>
         <td>${certBadge(h.cert)}</td>
@@ -140,6 +141,25 @@ function drawHosts(o) {
     }).join("")}</tbody></table>`;
 }
 
+async function hostHistory(id, name) {
+  try {
+    const d = await api(`/api/hosts/${id}/history`);
+    const col = (r) => r == null ? "var(--line, #444)" : r >= 0.99 ? "var(--ok)" : r > 0 ? "var(--warn)" : "var(--bad)";
+    const bar = d.buckets.map((r, i) => `<span style="flex:1;height:34px;background:${col(r)};border-radius:2px" title="${esc(new Date((d.since + i * d.bucket_seconds) * 1000).toLocaleString("nl-NL", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}: ${r == null ? "geen meting" : Math.round(r * 100) + "% bereikbaar"}"></span>`).join("");
+    const fmt = (v) => v == null ? "–" : v + "%";
+    openModal(`Bereikbaarheid — ${name}`, `
+      <div style="display:flex;gap:3px">${bar}</div>
+      <div class="sub" style="display:flex;justify-content:space-between;margin:4px 0 14px"><span>24 uur geleden</span><span>nu</span></div>
+      <div class="form-grid" style="margin-bottom:10px">
+        <div><div class="sub">Laatste 24 uur</div><b>${fmt(d.uptime_24h)}</b></div>
+        <div><div class="sub">Laatste 7 dagen</div><b>${fmt(d.uptime_7d)}</b></div>
+        <div><div class="sub">Gemiddelde reactietijd</div><b>${d.avg_ms == null ? "–" : d.avg_ms + " ms"}</b></div>
+      </div>
+      <h4 style="margin:12px 0 6px">Laatste storingen (7 dagen)</h4>
+      ${d.incidents.length ? `<table><tbody>${d.incidents.map((i) => `<tr><td>${esc(new Date(i.start * 1000).toLocaleString("nl-NL"))}</td><td class="sub">${i.end ? "duurde " + Math.max(1, Math.round((i.end - i.start) / 60)) + " min" : '<span style="color:var(--bad)">duurt nog</span>'}</td></tr>`).join("")}</tbody></table>` : '<p class="sub">Geen storingen in de bewaarde periode.</p>'}
+      <p class="sub" style="margin-top:12px">Het dashboard controleert elke minuut en bewaart 7 dagen aan metingen.</p>`);
+  } catch (e) { toast(e.message, "bad"); }
+}
 async function toggleHost(id) { try { await api(`/api/hosts/${id}/toggle`, { method: "POST" }); render(); } catch (e) { toast(e.message, "bad"); } }
 async function delHost(id, name) {
   if (!confirm(`${name} verwijderen?\nDe route verdwijnt en een automatisch beheerd DNS-record wordt opgeruimd.`)) return;
