@@ -88,6 +88,8 @@ def request(action: str = "update", arg: str = "") -> None:
         raise UpdateError("Er staat al een verzoek klaar")
     if action not in ("update", "restore"):
         raise UpdateError("Onbekende actie")
+    if action == "update" and not info()["available"]:
+        raise UpdateError("Er is geen nieuwere versie dan je huidige; bijwerken is niet nodig")
     if action == "restore" and not re.fullmatch(r"backup-[0-9]{8}-[0-9]{6}\.tgz", arg):
         raise UpdateError("Ongeldige back-upnaam")
     STATUS.write_text(json.dumps({"state": "running", "action": action, "step": "Verzoek klaargezet",

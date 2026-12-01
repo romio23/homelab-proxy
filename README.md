@@ -1,6 +1,6 @@
 # Homelab Proxy
 
-**Versie 1.5.0.** Het versienummer staat in het dashboard (zijbalk en pagina *Systeem*) en het
+**Versie 1.5.1.** Het versienummer staat in het dashboard (zijbalk en pagina *Systeem*) en het
 installatiescript toont bij een update "versie X → Y". Wijzigingen per versie: zie [Wat is er nieuw](#wat-is-er-nieuw).
 
 Reverse proxy voor je homelab: **Traefik** doet het proxy-werk en haalt Let's Encrypt-certificaten
@@ -320,6 +320,7 @@ Een herkende aanvaller wordt standaard 4 uur geblokkeerd.
 
 | Versie | Wijzigingen |
 | --- | --- |
+| 1.5.1 | De updateknop zegt *Geen update beschikbaar* als je al de nieuwste versie hebt, en weigert een oudere versie te installeren. |
 | 1.5.0 | **Instellingen per host** (knop ⚙ bij een host): maximale uploadgrootte en het aantal aanvragen per seconde per bezoeker. Standaard blijft alles zoals het was (geen uploadlimiet, 100 aanvragen per seconde). |
 | 1.4.0 | **Beveiliging:** nieuwe volgorde (status, landblokkering, blacklists, eigen lijsten, per host, IP opzoeken) en een nieuwe kaart **Statistieken**: geblokkeerde verzoeken per uur, per reden en per land, 7 dagen terug. |
 | 1.3.0 | **Bereikbaarheidsgeschiedenis:** per host de uptime van de laatste 24 uur in het overzicht, met een 24-uurs-balk, uptime over 7 dagen en de laatste storingen (klik op het percentage). **Prowl** als meldingskanaal. **Privé GitHub-repo:** optioneel `GITHUB_TOKEN` voor installatie, updateknop en versiecontrole. |

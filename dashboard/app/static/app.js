@@ -1114,7 +1114,7 @@ function updateCard(u) {
     <div>Nieuwste versie</div><div>${u.latest ? `<b>${esc(u.latest)}</b> ${u.available ? '<span class="badge warn">update beschikbaar</span>' : '<span class="badge ok">up-to-date</span>'}` : '<span class="sub">nog niet gecontroleerd</span>'}
       <div class="sub">${u.error ? esc(u.error) + " · " : ""}bron: github.com/${esc(u.repo)} (${esc(u.branch)})${u.checked ? ` · gecontroleerd ${ago(u.checked)}` : ""}</div></div></div>
     <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <button class="btn primary" id="updStart" ${u.helper && !running && u.available ? "" : "disabled"}>Nu bijwerken naar ${esc(u.latest || "…")}</button>
+      <button class="btn primary" id="updStart" ${u.helper && !running && u.available ? "" : "disabled"}>${u.available ? `Nu bijwerken naar ${esc(u.latest)}` : "Geen update beschikbaar"}</button>
       ${u.helper ? '<span class="sub">Maakt eerst een back-up. Het dashboard en je proxy zijn tijdens de update kort onderbroken.</span>' : '<span class="sub" style="color:var(--warn)">De update-knop is nog niet geïnstalleerd. Werk één keer bij met het commando op de Proxmox-node (zie README, hoofdstuk Bijwerken); daarna werkt deze knop.</span>'}
     </div></div></div>`;
 }
