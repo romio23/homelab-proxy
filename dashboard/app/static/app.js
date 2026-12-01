@@ -1110,7 +1110,7 @@ function sysBind(up, bk) {
 }
 
 /* ---- meldingen ---- */
-const CH_LABEL = { email: "E-mail", ntfy: "ntfy", telegram: "Telegram", webhook: "Webhook" };
+const CH_LABEL = { email: "E-mail", ntfy: "ntfy", telegram: "Telegram", prowl: "Prowl", webhook: "Webhook" };
 VIEWS.notify = async () => {
   const n = await api("/api/notify");
   actions("");
@@ -1121,6 +1121,7 @@ VIEWS.notify = async () => {
     ${head("email", n.smtp_ready ? "Gebruikt de SMTP-instellingen van MFA-login." : '<span style="color:var(--warn)">Vul eerst een SMTP-server in bij MFA-login → Instellingen.</span>')}${f("email", "to", "Naar e-mailadres", "jij@voorbeeld.nl")}</div></div></div>
     ${head("ntfy", "Pushmeldingen naar je telefoon via ntfy (eigen server of ntfy.sh).")}${f("ntfy", "url", "Server", "https://ntfy.sh")}${f("ntfy", "topic", "Onderwerp", "homelab-proxy-geheim")}${f("ntfy", "token", "Toegangstoken (optioneel)", "", "password", n.ntfy.token_set)}</div></div></div>
     ${head("telegram", "Maak een bot via @BotFather en haal je chat-ID op via @userinfobot.")}${f("telegram", "token", "Bot-token", "", "password", n.telegram.token_set)}${f("telegram", "chat_id", "Chat-ID", "123456789")}</div></div></div>
+    ${head("prowl", "Pushmeldingen naar je iPhone via Prowl. Maak een API-key op prowlapp.com onder API Keys.")}${f("prowl", "apikey", "API-key", "", "password", n.prowl.apikey_set)}</div></div></div>
     ${head("webhook", "Stuurt een JSON-bericht (event, title, message, level) naar een URL, bijvoorbeeld Home Assistant of n8n.")}${f("webhook", "url", "URL", "https://…")}</div></div></div>
     <div class="card"><div class="card-head"><h3>Waarover melden</h3></div><div class="card-body" style="display:grid;gap:8px">
       ${Object.entries(n.event_labels).map(([k, v]) => `<label class="switch"><input type="checkbox" name="ev.${k}" ${n.events[k] ? "checked" : ""}><span></span> ${esc(v)}</label>`).join("")}
@@ -1133,7 +1134,7 @@ VIEWS.notify = async () => {
   const collect = () => {
     const d = { events: {}, spike_threshold: +form.elements["spike"].value };
     Object.keys(n.event_labels).forEach((k) => d.events[k] = form.elements["ev." + k].checked);
-    ["email", "ntfy", "telegram", "webhook"].forEach((ch) => {
+    ["email", "ntfy", "telegram", "prowl", "webhook"].forEach((ch) => {
       d[ch] = {};
       [...form.elements].filter((e) => e.name && e.name.startsWith(ch + ".")).forEach((e) => { d[ch][e.name.split(".")[1]] = e.type === "checkbox" ? e.checked : e.value; });
     });

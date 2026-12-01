@@ -4,6 +4,7 @@ Het dashboard kijkt elke minuut naar de bekende storingen. Een storing wordt pas
 controles achter elkaar blijft staan, en daarna niet vaker dan één keer per cooldown."""
 import asyncio
 import json
+import re
 import time
 from collections import deque
 
@@ -19,14 +20,15 @@ EVENTS = {
     "update": "Er is een nieuwe versie beschikbaar",
     "backup_failed": "Een back-up is mislukt",
 }
-CHANNELS = ("email", "ntfy", "telegram", "webhook")
-SECRET_FIELDS = {"ntfy": "token", "telegram": "token"}
+CHANNELS = ("email", "ntfy", "telegram", "prowl", "webhook")
+SECRET_FIELDS = {"ntfy": "token", "telegram": "token", "prowl": "apikey"}
 DEFAULT = {
     "events": {k: True for k in EVENTS},
     "spike_threshold": 300,
     "email": {"enabled": False, "to": ""},
     "ntfy": {"enabled": False, "url": "https://ntfy.sh", "topic": "", "token": ""},
     "telegram": {"enabled": False, "token": "", "chat_id": ""},
+    "prowl": {"enabled": False, "apikey": ""},
     "webhook": {"enabled": False, "url": ""},
 }
 FAILS_NEEDED = 3                      # opeenvolgende controles (±3 minuten) voor we iets melden
@@ -101,6 +103,8 @@ def save(data: dict) -> None:
         raise NotifyError("ntfy: vul een server-URL (https://…) en een onderwerp in")
     if new["telegram"]["enabled"] and not (new["telegram"]["token"] and new["telegram"]["chat_id"]):
         raise NotifyError("Telegram: vul een bot-token en chat-ID in")
+    if new["prowl"]["enabled"] and not re.fullmatch(r"[0-9a-fA-F]{40}", new["prowl"]["apikey"]):
+        raise NotifyError("Prowl: de API-key bestaat uit 40 tekens (hex), te maken op prowlapp.com → API Keys")
     if new["email"]["enabled"] and "@" not in new["email"]["to"]:
         raise NotifyError("Mail: vul een geldig e-mailadres in")
     db.set_setting("notify_cfg", json.dumps(new))
@@ -121,6 +125,10 @@ async def _send_one(ch: str, cfg: dict, title: str, body: str, level: str, event
         elif ch == "telegram":
             r = await http.post(f"https://api.telegram.org/bot{c['token']}/sendMessage",
                                 json={"chat_id": c["chat_id"], "text": f"{title}\n\n{body}"})
+        elif ch == "prowl":
+            r = await http.post("https://api.prowlapp.com/publicapi/add", data={
+                "apikey": c["apikey"], "application": "Homelab Proxy", "event": title[:1024],
+                "description": body[:10000], "priority": 1 if level == "bad" else 0})
         else:
             r = await http.post(c["url"], json={"source": "homelab-proxy", "event": event, "level": level,
                                                 "title": title, "message": body, "time": time.time()})
