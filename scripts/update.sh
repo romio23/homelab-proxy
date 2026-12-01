@@ -5,11 +5,17 @@ cd "$(dirname "$0")/.."
 TS=$(date +%Y%m%d-%H%M%S)
 mkdir -p backups
 mkdir -p authelia logs crowdsec/config crowdsec/data
+for k in CF_API_TOKEN CF_TUNNEL_TOKEN COMPOSE_PROFILES CF_READ_ONLY; do
+  grep -q "^$k=" .env || echo "$k=" >> .env
+done
 for k in CROWDSEC_BOUNCER_KEY CROWDSEC_REG_TOKEN; do
   grep -qE "^$k=.+" .env || { sed -i "/^$k=/d" .env; echo "$k=$(openssl rand -hex 24)" >> .env; }
 done
-tar czf "backups/backup-$TS.tgz" data authelia crowdsec/config traefik/letsencrypt .env
-echo ">> Back-up: backups/backup-$TS.tgz"
+if [ -z "${SKIP_BACKUP:-}" ]; then
+  tar czf "backups/backup-$TS.tgz" --exclude=data/backups data authelia crowdsec/config traefik/letsencrypt .env secrets
+  echo ">> Back-up: backups/backup-$TS.tgz"
+fi
+bash scripts/install-updater.sh || true
 docker compose pull traefik authelia crowdsec
 docker compose up -d --build
 docker image prune -f >/dev/null

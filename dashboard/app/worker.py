@@ -217,8 +217,30 @@ async def security_maintenance():
     from . import security
     security.rotate_access_log()
     await security.update_lists()
-    if security.get("sec_country_mode") != "off":
-        await security.update_geoip()
+    # De landendatabase altijd klaarzetten (klein), ook als landblokkering nog uit staat: zo is hij er meteen
+    # als je het aanzet. Doet niets als CrowdSec zijn eigen database meelevert of de bestaande nog actueel is.
+    await security.update_geoip()
+
+
+async def scheduled_backup():
+    from . import backup, notify
+    cfg = backup.settings()
+    age = backup.last_age_hours()
+    if not cfg["enabled"] or (age is not None and age < 24):
+        return
+    try:
+        await asyncio.to_thread(backup.create, "automatisch")
+    except backup.BackupError as e:
+        await notify.notify("backup_failed", "Automatische back-up mislukt", str(e), key="backup", cooldown=6 * 3600)
+
+
+async def check_update():
+    from . import notify, updater
+    info = await updater.check()
+    if info["available"]:
+        await notify.notify("update", f"Homelab Proxy {info['latest']} is beschikbaar",
+                            f"Je draait {info['current']}. Update in het dashboard via Systeem → Updates.",
+                            key=f"update:{info['latest']}", cooldown=30 * 86400, level="info")
 
 
 async def refresh_cf_ips():
@@ -227,6 +249,11 @@ async def refresh_cf_ips():
         traefik_cfg.CF_IPS[:] = ips
         traefik_cfg.write()
     state["cf_ips"] = ips
+
+
+async def _notify_checks():
+    from . import notify
+    await notify.check_all()
 
 
 # ---------------- loops ----------------
@@ -247,4 +274,7 @@ def start() -> list[asyncio.Task]:
         asyncio.create_task(_loop(refresh_cf_ips, 24 * 3600, 5)),
         asyncio.create_task(_loop(security_maintenance, 3600, 30)),
         asyncio.create_task(_loop(sync_dns, config.DDNS_INTERVAL, 10)),
+        asyncio.create_task(_loop(_notify_checks, 60, 90)),
+        asyncio.create_task(_loop(check_update, 6 * 3600, 60)),
+        asyncio.create_task(_loop(scheduled_backup, 3600, 120)),
     ]

@@ -114,8 +114,11 @@ services:
       - GATE_URL=http://gate:8090
       - TRAEFIK_ACCESS_LOG=/logs/access.log
       - CROWDSEC_GEOIP=/crowdsec-data/GeoLite2-City.mmdb
+      - GITHUB_REPO=${GITHUB_REPO:-romio23/homelab-proxy}
+      - GITHUB_BRANCH=${GITHUB_BRANCH:-main}
     volumes:
       - ./data:/data
+      - ./.env:/app-env/.env:ro      # alleen voor de back-up
       - ./authelia:/authelia
       - ./logs:/logs
       - ./crowdsec/data:/crowdsec-data:ro

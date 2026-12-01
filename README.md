@@ -1,6 +1,6 @@
 # Homelab Proxy
 
-**Versie 1.1.0.** Het versienummer staat in het dashboard (zijbalk en pagina *Systeem*) en het
+**Versie 1.2.0.** Het versienummer staat in het dashboard (zijbalk en pagina *Systeem*) en het
 installatiescript toont bij een update "versie X → Y". Wijzigingen per versie: zie [Wat is er nieuw](#wat-is-er-nieuw).
 
 Reverse proxy voor je homelab: **Traefik** doet het proxy-werk en haalt Let's Encrypt-certificaten
@@ -321,9 +321,22 @@ Een herkende aanvaller wordt standaard 4 uur geblokkeerd.
 | Versie | Wijzigingen |
 | --- | --- |
 | 1.1.0 | **SSO-apps (OpenID Connect):** Authelia werkt nu ook als inlogdienst voor apps zoals Proxmox VE, Synology DSM, Nextcloud en Grafana (tabblad *SSO-apps* bij MFA-login, met instelwaarden per app). De knop *Test* toont een 403 bij Cloudflare- en tunnel-hosts nu als verwacht in plaats van als fout. |
+| 1.2.0 | **Meldingen** (mail, ntfy, Telegram of webhook bij storingen, aflopende certificaten, pieken in geblokkeerde verzoeken, nieuwe versies), **updatemelding en updateknop** in het dashboard, **back-ups maken, downloaden, uploaden en herstellen** in het dashboard. Landendatabase wordt nu altijd klaargezet. |
 | 1.0.0 | Eerste versie met versienummer. Traefik met TransIP- en Cloudflare-DNS, Let's Encrypt (wildcards), Proxmox-koppeling, poortdetectie, Cloudflare Tunnel/Access, MFA met Authelia, CrowdSec met landblokkering, installer vanaf GitHub of zip. Nieuw erbij: Home Assistant-sjabloon met `trusted_proxies`-blok, knop *Test* per host (HTTP en WebSocket, rechtstreeks en via Traefik), en een zelfgekozen dashboardwachtwoord wordt niet meer op het eindscherm getoond. |
 
 Nieuwe versie? Verhoog `__version__` in `dashboard/app/version.py` en voeg een regel toe aan deze tabel.
+
+## Meldingen, updates en back-ups (1.2.0)
+
+**Meldingen** (menu *Meldingen*): kies een kanaal (e-mail via de SMTP-instellingen van MFA-login, ntfy, Telegram of webhook) en waarover je bericht wilt. Een storing wordt pas gemeld als hij ongeveer drie minuten duurt, en daarna hoogstens eens per uur.
+
+**Updates** (*Systeem → Updates*): het dashboard kijkt elke 6 uur of er een nieuwe versie op GitHub staat. De knop *Nu bijwerken* maakt eerst een back-up en werkt daarna bij. Dit werkt pas nadat je **één keer** via het node-commando naar 1.2.0 hebt bijgewerkt: dat installeert een klein hulpprogramma (systemd) in de LXC.
+
+**Back-ups** (*Systeem → Back-ups*): dagelijks automatisch (standaard de laatste 7), of handmatig. Een back-up bevat hosts, instellingen, MFA-gebruikers, certificaten, `.env` en de TransIP-key, dus bewaar hem veilig. Je kunt hem downloaden, uploaden en herstellen. Zonder dashboard herstel je met:
+
+```bash
+cd /opt/homelab-proxy && bash scripts/self-update.sh restore backup-JJJJMMDD-UUMMSS.tgz
+```
 
 ## Onderhoud
 

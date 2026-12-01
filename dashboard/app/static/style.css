@@ -100,6 +100,7 @@ legend { color: var(--muted); font-size: 12px; padding: 0 6px; }
 .notice.warn { background: rgba(255,165,0,.12); border: 1px solid rgba(255,165,0,.35); color: #ffc766; }
 .notice.bad { background: rgba(240,80,80,.12); border: 1px solid rgba(240,80,80,.35); color: #ff9a9a; }
 .notice.info { background: rgba(53,197,244,.1); border: 1px solid rgba(53,197,244,.3); color: #9be3fb; }
+.notice.ok { background: rgba(60,200,120,.1); border: 1px solid rgba(60,200,120,.3); color: #8fe3b4; }
 .err { color: var(--bad); min-height: 18px; font-size: 13px; margin: 0; }
 pre.code { background: #1b1b1b; padding: 14px; margin: 0; overflow: auto; max-height: 60vh; }
 .kv { display: grid; grid-template-columns: 200px 1fr; gap: 8px 16px; }

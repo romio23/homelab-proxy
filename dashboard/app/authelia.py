@@ -459,20 +459,18 @@ def notifications(max_chars: int = 6000) -> str:
     return p.read_text(errors="replace")[-max_chars:]
 
 
-def send_test(to: str) -> str:
-    if not EMAIL_RE.match(to.strip()):
-        raise MFAError("Ongeldig e-mailadres")
+def send_mail(to: str, subject: str, body: str) -> None:
+    """Mail versturen via de SMTP-instellingen van het dashboard (dezelfde als Authelia gebruikt)."""
     host = get("smtp_host")
     if not host:
-        raise MFAError("Vul eerst een SMTP-server in en sla op")
+        raise MFAError("Vul eerst een SMTP-server in (MFA-login → Instellingen) en sla op")
     port, sec = int(get("smtp_port")), get("smtp_security")
     sender = get("smtp_sender") or (get("smtp_user") if "@" in get("smtp_user") else "")
     if not sender:
         raise MFAError("Vul een afzender in")
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = sender, to.strip(), "[Homelab Proxy] Testmail"
-    msg.set_content("Dit is een testmail van het Homelab Proxy-dashboard.\n"
-                    "Komt deze aan, dan kan Authelia ook bevestigingscodes versturen.")
+    msg["From"], msg["To"], msg["Subject"] = sender, to.strip(), subject
+    msg.set_content(body)
     ctx = ssl.create_default_context()
     try:
         if sec == "tls":
@@ -489,5 +487,13 @@ def send_test(to: str) -> str:
             s.send_message(msg)
     except (smtplib.SMTPException, OSError, ssl.SSLError) as e:
         raise MFAError(f"Versturen mislukt: {e}") from None
+
+
+def send_test(to: str) -> str:
+    if not EMAIL_RE.match(to.strip()):
+        raise MFAError("Ongeldig e-mailadres")
+    send_mail(to, "[Homelab Proxy] Testmail",
+              "Dit is een testmail van het Homelab Proxy-dashboard.\n"
+              "Komt deze aan, dan kan Authelia ook bevestigingscodes versturen.")
     db.log("info", "mfa", f"Testmail verstuurd naar {to.strip()}")
     return f"Testmail verstuurd naar {to.strip()}"

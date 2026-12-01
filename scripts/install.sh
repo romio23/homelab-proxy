@@ -38,6 +38,7 @@ fi
 
 echo ">> Stack starten…"
 docker compose up -d --build
+bash scripts/install-updater.sh || true
 
 IP=$(hostname -I | awk '{print $1}')
 echo

@@ -9,13 +9,14 @@ from pathlib import Path
 
 import bcrypt
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import activity, authelia, certs, config, db, hosttest, oidc, proxmox, scan, security, traefik_cfg, worker
+from . import (activity, authelia, backup, certs, config, db, hosttest, notify, oidc, proxmox, scan, security,
+               traefik_cfg, updater, worker)
 from .version import __version__
 from .cloudflare import CFError, client as cf
 from .transip import TransIPError, client as transip
@@ -1062,4 +1063,114 @@ async def oidc_delete(cid: str):
     except oidc.OIDCError as e:
         _oidc_err(e)
     _oidc_apply()
+    return {"ok": True}
+
+
+# ---------------- meldingen ----------------
+@app.get("/api/notify")
+async def notify_get():
+    return notify.public()
+
+
+@app.put("/api/notify")
+async def notify_put(data: dict = Body(...)):
+    try:
+        notify.save(data)
+    except notify.NotifyError as e:
+        raise HTTPException(400, str(e)) from None
+    db.log("info", "meldingen", "Instellingen voor meldingen opgeslagen")
+    return notify.public()
+
+
+@app.post("/api/notify/test")
+async def notify_test(data: dict = Body(...)):
+    ch = data.get("channel")
+    if ch not in notify.CHANNELS:
+        raise HTTPException(400, "Onbekend kanaal")
+    res = await notify.send("Testmelding", "Dit is een testmelding van het Homelab Proxy-dashboard. "
+                            "Komt deze aan, dan werken meldingen via dit kanaal.", only=ch)
+    if res and "mislukt" in res[0]:
+        raise HTTPException(400, res[0])
+    return {"result": res}
+
+
+# ---------------- updates ----------------
+@app.get("/api/system/update")
+async def update_info():
+    return updater.info()
+
+
+@app.post("/api/system/update/check")
+async def update_check():
+    return await updater.check()
+
+
+@app.post("/api/system/update/start")
+async def update_start():
+    try:
+        updater.request("update")
+    except updater.UpdateError as e:
+        raise HTTPException(400, str(e)) from None
+    return updater.info()
+
+
+# ---------------- back-ups ----------------
+@app.get("/api/backups")
+async def backups_list():
+    return {"items": backup.list_backups(), "settings": backup.settings(), "age_hours": backup.last_age_hours(),
+            "helper": updater.HELPER_ALIVE.exists(), "status": updater.status()}
+
+
+@app.post("/api/backups")
+async def backups_create():
+    try:
+        item = await asyncio.to_thread(backup.create, "handmatig")
+    except backup.BackupError as e:
+        raise HTTPException(500, str(e)) from None
+    return item
+
+
+@app.put("/api/backups/settings")
+async def backups_settings(data: dict = Body(...)):
+    try:
+        backup.save_settings(bool(data.get("enabled")), int(data.get("keep", 7)))
+    except (backup.BackupError, TypeError, ValueError) as e:
+        raise HTTPException(400, str(e) if isinstance(e, backup.BackupError) else "Ongeldige waarde") from None
+    return backup.settings()
+
+
+@app.post("/api/backups/upload")
+async def backups_upload(request: Request):
+    data = await request.body()
+    try:
+        return await asyncio.to_thread(backup.store_upload, data)
+    except backup.BackupError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.get("/api/backups/{name}/download")
+async def backups_download(name: str):
+    try:
+        p = backup.path_of(name)
+    except backup.BackupError as e:
+        raise HTTPException(404, str(e)) from None
+    return FileResponse(p, media_type="application/gzip", filename=name)
+
+
+@app.delete("/api/backups/{name}")
+async def backups_delete(name: str):
+    try:
+        backup.delete(name)
+    except backup.BackupError as e:
+        raise HTTPException(404, str(e)) from None
+    return {"ok": True}
+
+
+@app.post("/api/backups/{name}/restore")
+async def backups_restore(name: str):
+    try:
+        await asyncio.to_thread(backup.validate_archive, backup.path_of(name))
+        updater.request("restore", name)
+    except (backup.BackupError, updater.UpdateError) as e:
+        raise HTTPException(400, str(e)) from None
     return {"ok": True}

@@ -332,6 +332,7 @@ EOF
 
   msg_info "Stack bouwen en starten (kan een paar minuten duren)"
   ct "cd $APP_DIR && docker compose up -d --build"
+  ct "bash $APP_DIR/scripts/install-updater.sh" || true
   msg_ok "Stack draait"
 
   msg_info "Dashboard controleren"
@@ -403,6 +404,7 @@ update() {
   rm -rf "$TMPDIR_HP/src/data" "$TMPDIR_HP/src/authelia" "$TMPDIR_HP/src/logs" "$TMPDIR_HP/src/crowdsec/config" "$TMPDIR_HP/src/crowdsec/data" "$TMPDIR_HP/src/secrets" "$TMPDIR_HP/src/.env" "$TMPDIR_HP/src/traefik/letsencrypt" "$TMPDIR_HP/src/traefik/dynamic/managed.yml"
   push_dir "$TMPDIR_HP/src" "$APP_DIR"
   ct "chmod +x $APP_DIR/scripts/*.sh"
+  ct "bash $APP_DIR/scripts/install-updater.sh" || true     # knop 'Nu bijwerken' in het dashboard
   # nieuwe instellingen (leeg) toevoegen aan een oudere .env
   ct "cd $APP_DIR && for k in CF_API_TOKEN CF_TUNNEL_TOKEN COMPOSE_PROFILES CF_READ_ONLY; do grep -q \"^\$k=\" .env || echo \"\$k=\" >> .env; done"
   # sleutels voor CrowdSec genereren als ze nog ontbreken

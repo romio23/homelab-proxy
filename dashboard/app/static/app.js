@@ -65,7 +65,7 @@ $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal" || e.
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
 
 /* ---------------- navigatie ---------------- */
-const TITLES = { hosts: "Proxy-hosts", proxmox: "Proxmox", certs: "Certificaten", domains: "Domeinen & DNS", cloudflare: "Cloudflare", mfa: "MFA-login", security: "Beveiliging", system: "Systeem", log: "Logboek" };
+const TITLES = { hosts: "Proxy-hosts", proxmox: "Proxmox", certs: "Certificaten", domains: "Domeinen & DNS", cloudflare: "Cloudflare", mfa: "MFA-login", security: "Beveiliging", notify: "Meldingen", system: "Systeem", log: "Logboek" };
 const VIA = { direct: ["Direct", ""], cf_proxy: ["CF-proxy", "warn"], cf_tunnel: ["CF-tunnel", "info"] };
 $$("nav a").forEach((a) => a.addEventListener("click", () => go(a.dataset.view)));
 function go(v) {
@@ -728,12 +728,13 @@ async function ssoInfo(cid, secret = null, client = null) {
   const c = client || (await api("/api/oidc")).clients.find((x) => x.client_id === cid);
   if (!c) return;
   const a = SSO_APPS[c.app] || SSO_APPS.generic;
-  const rows = a.steps(c, secret || "(geheim: zie hieronder)");
+  const NOSECRET = "Alleen zichtbaar bij het aanmaken. Maak een nieuw geheim.";
+  const rows = a.steps(c, secret || NOSECRET);
   openModal(`${c.name} instellen`, `
     ${secret ? `<div class="notice warn"><b>Bewaar dit geheim nu.</b> Het wordt maar één keer getoond en daarna niet meer opgeslagen. Kwijt? Maak dan een nieuw geheim.</div>` : `<div class="notice info">Het geheim is niet meer in te zien. Maak zo nodig een nieuw geheim; de app moet dan opnieuw worden ingesteld.</div>`}
     <p class="sub" style="margin-top:0">${esc(a.note)}</p>
     <div class="tablewrap"><table><tbody>${rows.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap">${esc(k)}</td><td><code style="word-break:break-all">${esc(v)}</code></td>
-      <td>${k === "Waar" ? "" : `<button class="btn small" data-copy="${esc(v)}">Kopieer</button>`}</td></tr>`).join("")}</tbody></table></div>
+      <td>${k === "Waar" || v === NOSECRET ? "" : `<button class="btn small" data-copy="${esc(v)}">Kopieer</button>`}</td></tr>`).join("")}</tbody></table></div>
     <div class="form-foot"><button class="btn" id="ssoRot">Nieuw geheim maken</button><button class="btn primary" data-close>Klaar</button></div>`);
   $$("[data-copy]").forEach((b) => b.onclick = () => copyText(b.dataset.copy, b));
   $("#ssoRot").onclick = async () => {
@@ -899,7 +900,7 @@ VIEWS.security = async () => {
           ${cs ? ` <span class="sub">· ${local} eigen blokkade(s) · ${comm.toLocaleString("nl-NL")} uit de community-lijst${cs.synced ? ` · bijgewerkt ${ago(cs.synced)}` : ""}</span>` : ""}
           ${cs && cs.error ? `<div class="sub" style="color:var(--bad)">${esc(cs.error)}</div>` : ""}${cs && !cs.key_set ? '<div class="sub" style="color:var(--bad)">CROWDSEC_BOUNCER_KEY ontbreekt in .env</div>' : ""}</div>
         <div>Blacklists</div><div>${Object.entries(g.lists || {}).map(([k, n]) => `${esc(k)} <span class="sub">(${n.toLocaleString("nl-NL")})</span>`).join(" · ") || '<span class="sub">geen geladen</span>'}</div>
-        <div>Landendatabase</div><div>${g.geo && g.geo.loaded ? `<span class="badge ok">geladen</span> <span class="sub">${esc((g.geo.path || "").includes("dbip") ? "DB-IP Lite — IP Geolocation by DB-IP (db-ip.com)" : "GeoLite2 via CrowdSec")}</span>` : '<span class="sub">nog niet beschikbaar (wordt automatisch opgehaald)</span>'}</div>
+        <div>Landendatabase</div><div>${g.geo && g.geo.loaded ? `<span class="badge ok">geladen</span> <span class="sub">${esc((g.geo.path || "").includes("dbip") ? "DB-IP Lite — IP Geolocation by DB-IP (db-ip.com)" : "GeoLite2 via CrowdSec")}</span>` : '<span class="sub">nog niet beschikbaar: wordt binnen een uur na het opstarten opgehaald, of klik bij Blacklists op "Nu bijwerken"</span>'}</div>
       </div></div>
 
     <div class="card"><div class="card-head"><h3>IP opzoeken</h3><span class="sub">Zou dit adres worden geblokkeerd, en waarom?</span></div>
@@ -1013,12 +1014,14 @@ async function secAllow(ip) {
 
 VIEWS.system = async () => {
   const [st, tr, o] = await Promise.all([api("/api/settings"), api("/api/traefik/status"), api("/api/overview")]);
+  const [up, bk] = await Promise.all([api("/api/system/update").catch(() => null), api("/api/backups").catch(() => null)]);
   actions(`<button class="btn" id="cTest">Test Cloudflare</button><button class="btn" id="tTest">Test TransIP</button><button class="btn" id="showCfg">Bekijk Traefik-config</button>`);
   $("#cTest").onclick = async () => { try { const r = await api("/api/settings/test-cloudflare", { method: "POST" }); toast(`✓ Cloudflare OK — ${r.zones.length} zone(s)${r.tunnel ? `, tunnel: ${r.tunnel}` : ""}`, "ok"); } catch (e) { toast(e.message, "bad"); } };
   $("#tTest").onclick = async () => { try { const r = await api("/api/settings/test-transip", { method: "POST" }); toast(`✓ TransIP OK — ${r.domains.length} domeinen`, "ok"); } catch (e) { toast(e.message, "bad"); } };
   $("#showCfg").onclick = async () => openModal("managed.yml (gegenereerd)", `<pre class="code">${esc(await api("/api/traefik/config"))}</pre>`);
   const bad = tr.routers.filter((r) => r.status !== "enabled" || r.errors.length);
   $("#view").innerHTML = `
+    ${up && bk ? updateCard(up) + backupCard(bk, up) : ""}
     <div class="card"><div class="card-head"><h3>Status</h3></div><div class="card-body kv">
       <div>Versie</div><div>Homelab Proxy <b>${esc(o.version || "?")}</b></div>
       <div>Traefik</div><div>${tr.up ? '<span class="badge ok">draait</span>' : `<span class="badge bad">niet bereikbaar</span> <span class="sub">${esc(tr.error || "")}</span>`}</div>
@@ -1035,6 +1038,118 @@ VIEWS.system = async () => {
       </tbody></table></div></div>
     <div class="card"><div class="card-head"><h3>Poorten met waarschuwing</h3><span class="sub">Publiceren vraagt extra bevestiging</span></div>
       <div class="card-body">${Object.entries(st.sensitive_ports).map(([p, n]) => `<span class="badge warn" style="margin:2px">${esc(p)} · ${esc(n)}</span>`).join(" ")}</div></div>`;
+  sysBind(up, bk);
+};
+
+/* ---- updates en back-ups ---- */
+const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " kB");
+const fmtEpoch = (t) => new Date(t * 1000).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function runBanner(st) {
+  if (!st) return "";
+  const what = st.action === "restore" ? "Herstellen" : "Bijwerken";
+  if (st.state === "running") return `<div class="notice info"><b>${what} bezig…</b> ${esc(st.step || "")}<div class="sub">Het dashboard herstart onderweg even; deze pagina ververst vanzelf.</div></div>`;
+  if (st.state === "error") return `<div class="notice bad"><b>${what} mislukt</b> bij: ${esc(st.step || "")}<br>${esc(st.message || "")}<div class="sub">Er is vooraf een back-up gemaakt (map backups/ in de installatie). Probeer opnieuw of kijk in het logboek.</div></div>`;
+  if (st.state === "ok") return `<div class="notice ok"><b>${what} gelukt.</b> ${esc(st.message || "")}</div>`;
+  return "";
+}
+function updateCard(u) {
+  const running = u.status && u.status.state === "running";
+  return `<div class="card"><div class="card-head"><h3>Updates</h3><button class="btn small" id="updCheck">↻ Nu controleren</button></div><div class="card-body">
+    ${runBanner(u.status)}
+    <div class="kv"><div>Jouw versie</div><div><b>${esc(u.current)}</b></div>
+    <div>Nieuwste versie</div><div>${u.latest ? `<b>${esc(u.latest)}</b> ${u.available ? '<span class="badge warn">update beschikbaar</span>' : '<span class="badge ok">up-to-date</span>'}` : '<span class="sub">nog niet gecontroleerd</span>'}
+      <div class="sub">${u.error ? esc(u.error) + " · " : ""}bron: github.com/${esc(u.repo)} (${esc(u.branch)})${u.checked ? ` · gecontroleerd ${ago(u.checked)}` : ""}</div></div></div>
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn primary" id="updStart" ${u.helper && !running && u.available ? "" : "disabled"}>Nu bijwerken naar ${esc(u.latest || "…")}</button>
+      ${u.helper ? '<span class="sub">Maakt eerst een back-up. Het dashboard en je proxy zijn tijdens de update kort onderbroken.</span>' : '<span class="sub" style="color:var(--warn)">De update-knop is nog niet geïnstalleerd. Werk één keer bij met het commando op de Proxmox-node (zie README, hoofdstuk Bijwerken); daarna werkt deze knop.</span>'}
+    </div></div></div>`;
+}
+function backupCard(b, u) {
+  const running = (u.status && u.status.state === "running") || (b.status && b.status.state === "running");
+  const bs = b.settings;
+  return `<div class="card"><div class="card-head"><h3>Back-ups</h3><div style="display:flex;gap:8px"><button class="btn small" id="bkUpload">Uploaden…</button><button class="btn small primary" id="bkCreate">+ Nu een back-up maken</button></div></div><div class="card-body">
+    <input type="file" id="bkFile" accept=".tgz,.gz" class="hidden">
+    <p class="sub" style="margin-top:0">Bevat je hosts, instellingen, MFA-gebruikers en -apparaten, certificaten, .env en de TransIP-key. <b>Bewaar back-ups veilig:</b> er staan geheimen in.</p>
+    <label class="switch"><input type="checkbox" id="bkAuto" ${bs.enabled ? "checked" : ""}><span></span> Elke dag automatisch een back-up, bewaar de laatste
+      <input type="number" id="bkKeep" min="1" max="60" value="${bs.keep}" style="width:64px;margin:0 6px"> stuks</label>
+    <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Back-up</th><th>Grootte</th><th></th></tr></thead><tbody>
+    ${b.items.map((i) => `<tr><td><code>${esc(i.name)}</code><div class="sub">${fmtEpoch(i.created)}</div></td><td>${fmtSize(i.size)}</td>
+      <td><div class="actions"><a class="btn small" href="/api/backups/${encodeURIComponent(i.name)}/download">Download</a>
+      <button class="btn small" data-restore="${esc(i.name)}" ${u.helper && !running ? "" : "disabled"}>Herstellen</button>
+      <button class="btn small danger" data-bkdel="${esc(i.name)}">✕</button></div></td></tr>`).join("") || `<tr><td colspan="3" class="empty">Nog geen back-ups.</td></tr>`}
+    </tbody></table></div>
+    <p class="sub">Een back-up staat op dezelfde machine als de installatie. Download er af en toe een en bewaar die elders (bijvoorbeeld op je Synology).</p></div></div>`;
+}
+function sysBind(up, bk) {
+  if (!up || !bk) return;
+  const running = (up.status && up.status.state === "running") || (bk.status && bk.status.state === "running");
+  if (running) setTimeout(() => { if (S.view === "system") VIEWS.system().catch(() => setTimeout(() => S.view === "system" && render(), 4000)); }, 3000);
+  const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  on("#updCheck", async () => { try { await api("/api/system/update/check", { method: "POST" }); render(); } catch (e) { toast(e.message, "bad"); } });
+  on("#updStart", async () => {
+    if (!confirm(`Bijwerken naar ${up.latest}?\n\nEr wordt eerst een back-up gemaakt. Het dashboard en je proxy zijn kort onderbroken.`)) return;
+    try { await api("/api/system/update/start", { method: "POST" }); toast("Update gestart", "ok"); render(); } catch (e) { toast(e.message, "bad"); }
+  });
+  on("#bkCreate", async () => { toast("Back-up maken…"); try { await api("/api/backups", { method: "POST" }); toast("Back-up gemaakt", "ok"); render(); } catch (e) { toast(e.message, "bad"); } });
+  const save = async () => { try { await api("/api/backups/settings", { method: "PUT", body: { enabled: $("#bkAuto").checked, keep: +$("#bkKeep").value } }); toast("Opgeslagen", "ok"); } catch (e) { toast(e.message, "bad"); } };
+  $("#bkAuto").onchange = save; $("#bkKeep").onchange = save;
+  on("#bkUpload", () => $("#bkFile").click());
+  $("#bkFile").onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const r = await fetch("/api/backups/upload", { method: "POST", body: f, credentials: "same-origin" });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "Uploaden mislukt");
+      toast("Back-up geüpload", "ok"); render();
+    } catch (err) { toast(err.message, "bad"); }
+  };
+  $$("[data-bkdel]").forEach((b) => b.onclick = async () => { if (!confirm("Deze back-up verwijderen?")) return; try { await api(`/api/backups/${encodeURIComponent(b.dataset.bkdel)}`, { method: "DELETE" }); render(); } catch (e) { toast(e.message, "bad"); } });
+  $$("[data-restore]").forEach((b) => b.onclick = async () => {
+    if (!confirm(`Herstellen vanuit ${b.dataset.restore}?\n\nAlle huidige instellingen, hosts en MFA-gegevens worden vervangen door die uit de back-up. Er wordt eerst een veiligheidskopie van nu gemaakt. De proxy is een minuut onderbroken.`)) return;
+    try { await api(`/api/backups/${encodeURIComponent(b.dataset.restore)}/restore`, { method: "POST" }); toast("Herstellen gestart", "ok"); render(); } catch (e) { toast(e.message, "bad"); }
+  });
+}
+
+/* ---- meldingen ---- */
+const CH_LABEL = { email: "E-mail", ntfy: "ntfy", telegram: "Telegram", webhook: "Webhook" };
+VIEWS.notify = async () => {
+  const n = await api("/api/notify");
+  actions("");
+  const f = (ch, name, label, ph = "", type = "text", set = false) => `<label>${label}<input name="${ch}.${name}" type="${type}" value="${type === "password" ? "" : esc(n[ch][name] || "")}" placeholder="${set ? "(opgeslagen — leeg laten om te behouden)" : esc(ph)}" autocomplete="off"></label>`;
+  const head = (ch, hint) => `<div class="card"><div class="card-head"><h3>${CH_LABEL[ch]}</h3><div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn small" data-test="${ch}">Testbericht</button><label class="switch"><input type="checkbox" name="${ch}.enabled" ${n[ch].enabled ? "checked" : ""}><span></span></label></div></div><div class="card-body"><p class="sub" style="margin-top:0">${hint}</p><div class="form-grid">`;
+  $("#view").innerHTML = `<form id="notifyForm">
+    <div class="notice info">Een melding komt pas als een storing een paar minuten blijft duren, en niet vaker dan één keer per uur per storing. Zet minstens één kanaal aan.</div>
+    ${head("email", n.smtp_ready ? "Gebruikt de SMTP-instellingen van MFA-login." : '<span style="color:var(--warn)">Vul eerst een SMTP-server in bij MFA-login → Instellingen.</span>')}${f("email", "to", "Naar e-mailadres", "jij@voorbeeld.nl")}</div></div></div>
+    ${head("ntfy", "Pushmeldingen naar je telefoon via ntfy (eigen server of ntfy.sh).")}${f("ntfy", "url", "Server", "https://ntfy.sh")}${f("ntfy", "topic", "Onderwerp", "homelab-proxy-geheim")}${f("ntfy", "token", "Toegangstoken (optioneel)", "", "password", n.ntfy.token_set)}</div></div></div>
+    ${head("telegram", "Maak een bot via @BotFather en haal je chat-ID op via @userinfobot.")}${f("telegram", "token", "Bot-token", "", "password", n.telegram.token_set)}${f("telegram", "chat_id", "Chat-ID", "123456789")}</div></div></div>
+    ${head("webhook", "Stuurt een JSON-bericht (event, title, message, level) naar een URL, bijvoorbeeld Home Assistant of n8n.")}${f("webhook", "url", "URL", "https://…")}</div></div></div>
+    <div class="card"><div class="card-head"><h3>Waarover melden</h3></div><div class="card-body" style="display:grid;gap:8px">
+      ${Object.entries(n.event_labels).map(([k, v]) => `<label class="switch"><input type="checkbox" name="ev.${k}" ${n.events[k] ? "checked" : ""}><span></span> ${esc(v)}</label>`).join("")}
+      <label style="margin-top:6px">Piek-drempel: melden bij minstens <input type="number" name="spike" min="10" value="${n.spike_threshold}" style="width:90px;margin:0 6px"> geblokkeerde verzoeken in 10 minuten</label>
+    </div></div>
+    <div style="margin:14px 0"><button class="btn primary">Opslaan</button> <span class="sub" id="nSaved"></span></div>
+    ${n.recent.length ? `<div class="card"><div class="card-head"><h3>Laatst verstuurd</h3></div><div class="tablewrap"><table><tbody>${n.recent.map((r) => `<tr><td class="sub">${fmtEpoch(r.time)}</td><td>${esc(r.title)}</td><td class="sub">${esc((r.result || []).join(" · "))}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+  </form>`;
+  const form = $("#notifyForm");
+  const collect = () => {
+    const d = { events: {}, spike_threshold: +form.elements["spike"].value };
+    Object.keys(n.event_labels).forEach((k) => d.events[k] = form.elements["ev." + k].checked);
+    ["email", "ntfy", "telegram", "webhook"].forEach((ch) => {
+      d[ch] = {};
+      [...form.elements].filter((e) => e.name && e.name.startsWith(ch + ".")).forEach((e) => { d[ch][e.name.split(".")[1]] = e.type === "checkbox" ? e.checked : e.value; });
+    });
+    return d;
+  };
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await api("/api/notify", { method: "PUT", body: collect() }); toast("Opgeslagen", "ok"); render(); } catch (err) { toast(err.message, "bad"); }
+  });
+  $$("[data-test]").forEach((b) => b.onclick = async () => {
+    try {
+      await api("/api/notify", { method: "PUT", body: collect() });          // eerst opslaan, dan testen
+      toast("Testbericht versturen…"); await api("/api/notify/test", { method: "POST", body: { channel: b.dataset.test } });
+      toast(`✓ Testbericht verstuurd via ${CH_LABEL[b.dataset.test]}`, "ok");
+    } catch (err) { toast(err.message, "bad"); }
+  });
 };
 
 /* ---- logboek ---- */
