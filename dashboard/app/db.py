@@ -83,6 +83,8 @@ def _migrate():
         ("hosts", "mfa_bypass", "TEXT"),                             # paden zonder MFA, komma-gescheiden
         ("hosts", "system", "TEXT"),                                 # 'authelia-portal' = automatisch beheerd
         ("hosts", "shield", "INTEGER NOT NULL DEFAULT 1"),          # beveiliging (CrowdSec/landen) toepassen
+        ("hosts", "max_upload_mb", "INTEGER"),                       # NULL = geen limiet
+        ("hosts", "rate_limit", "INTEGER"),                          # NULL = standaard (100/s), 0 = uit
     ]
     with _lock:
         for table, col, ddl in adds:

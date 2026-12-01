@@ -135,6 +135,7 @@ function drawHosts(o) {
         <td><div class="actions">${h.system ? `<button class="btn small" onclick="editHost(${h.id})">Bereikbaarheid</button>` : `
           <button class="btn small" onclick="testHost(${h.id})" title="Verbinding testen: rechtstreeks en via Traefik">Test</button>
           <button class="btn small" onclick="toggleHost(${h.id})">${h.enabled ? "Uit" : "Aan"}</button>
+          <button class="btn small" onclick="hostAdvanced(${h.id})" title="Geavanceerd: uploadlimiet en aanvraaglimiet">⚙</button>
           <button class="btn small" onclick="editHost(${h.id})">Bewerk</button>
           <button class="btn small danger" onclick="delHost(${h.id}, '${esc(h.fqdn)}')">✕</button>`}
         </div></td></tr>`;
@@ -159,6 +160,22 @@ async function hostHistory(id, name) {
       ${d.incidents.length ? `<table><tbody>${d.incidents.map((i) => `<tr><td>${esc(new Date(i.start * 1000).toLocaleString("nl-NL"))}</td><td class="sub">${i.end ? "duurde " + Math.max(1, Math.round((i.end - i.start) / 60)) + " min" : '<span style="color:var(--bad)">duurt nog</span>'}</td></tr>`).join("")}</tbody></table>` : '<p class="sub">Geen storingen in de bewaarde periode.</p>'}
       <p class="sub" style="margin-top:12px">Het dashboard controleert elke minuut en bewaart 7 dagen aan metingen.</p>`);
   } catch (e) { toast(e.message, "bad"); }
+}
+async function hostAdvanced(id) {
+  const o = await api("/api/overview");
+  const h = o.hosts.find((x) => x.id === id);
+  openModal(`Geavanceerd — ${h.fqdn}`, `<form id="advForm" class="form-grid">
+      <label>Maximale uploadgrootte (MB)<input name="up" type="number" min="1" max="102400" value="${h.max_upload_mb || ""}" placeholder="leeg = geen limiet"></label>
+      <label>Aanvragen per seconde per bezoeker<input name="rl" type="number" min="0" max="10000" value="${h.rate_limit == null ? "" : h.rate_limit}" placeholder="leeg = standaard (100)"></label>
+      <p class="sub full" style="margin:0"><b>Uploadlimiet:</b> zonder limiet kunnen bestanden van elke grootte door. Met een limiet weigert Traefik grotere uploads (413) en buffert het uploads eerst, dus zet hem alleen aan als je een bovengrens wilt.<br>
+      <b>Aanvragen:</b> standaard mag een bezoeker 100 aanvragen per seconde doen (piek 200). Apps die veel kleine bestanden laden, zoals een bibliotheek met thumbnails, kunnen daar tegenaan lopen: verhoog dit dan, of vul 0 in voor geen limiet.<br>
+      <b>WebSockets</b> werken altijd; daar hoef je niets voor in te stellen.</p>
+      <div class="form-foot full"><button type="button" class="btn" onclick="closeModal()">Annuleren</button><button class="btn primary">Opslaan</button></div></form>`);
+  $("#advForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); const f = e.target;
+    const num = (v) => (v === "" ? null : +v);
+    try { await api(`/api/hosts/${id}/advanced`, { method: "PUT", body: { max_upload_mb: num(f.up.value), rate_limit: num(f.rl.value) } }); closeModal(); toast("Opgeslagen", "ok"); render(); } catch (err) { toast(err.message, "bad"); }
+  });
 }
 async function toggleHost(id) { try { await api(`/api/hosts/${id}/toggle`, { method: "POST" }); render(); } catch (e) { toast(e.message, "bad"); } }
 async function delHost(id, name) {

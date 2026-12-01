@@ -352,6 +352,26 @@ async def toggle_host(hid: int):
     return {"enabled": not cur["enabled"]}
 
 
+class HostAdvancedIn(BaseModel):
+    max_upload_mb: int | None = Field(None, ge=1, le=102400)    # leeg = geen limiet
+    rate_limit: int | None = Field(None, ge=0, le=10000)         # leeg = standaard, 0 = uit
+
+
+@app.put("/api/hosts/{hid}/advanced")
+async def host_advanced(hid: int, b: HostAdvancedIn):
+    cur = db.one("SELECT id, system FROM hosts WHERE id=?", (hid,))
+    if not cur:
+        raise HTTPException(404, "Host niet gevonden")
+    if cur["system"]:
+        raise HTTPException(400, "Het MFA-portaal wordt automatisch beheerd")
+    db.execute("UPDATE hosts SET max_upload_mb=?, rate_limit=?, updated=? WHERE id=?",
+               (b.max_upload_mb, b.rate_limit, time.time(), hid))
+    db.log("info", "hosts", f"Host #{hid}: uploadlimiet {b.max_upload_mb or 'geen'} MB, "
+           f"aanvragen/s {'standaard' if b.rate_limit is None else b.rate_limit}")
+    await _apply("host-instellingen")
+    return {"ok": True}
+
+
 class HostTestIn(BaseModel):
     path: str | None = None
     ws_path: str | None = None

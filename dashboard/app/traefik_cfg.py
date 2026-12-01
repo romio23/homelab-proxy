@@ -127,6 +127,17 @@ def build(cf_ips: list[str] | None = None) -> dict:
                 "users": [f"{h['auth_user']}:{h['auth_hash']}"], "removeHeader": True}}
             mws.append(f"{rid}-auth")
 
+        rl = h.get("rate_limit")
+        if rl is not None:                       # eigen limiet voor deze host (0 = geen limiet)
+            mws.remove("rate-limit")
+            if rl > 0:
+                middlewares[f"{rid}-rate"] = {"rateLimit": {"average": rl, "burst": rl * 2}}
+                mws.append(f"{rid}-rate")
+        if h.get("max_upload_mb"):
+            middlewares[f"{rid}-body"] = {"buffering": {"maxRequestBodyBytes": h["max_upload_mb"] * 1024 * 1024,
+                                                        "memRequestBodyBytes": 2 * 1024 * 1024}}
+            mws.append(f"{rid}-body")
+
         tls = tls_for(h["domain"], h["wildcard"], host, h["dns_provider"])
         if h.get("mfa") and not h.get("system"):
             # 1. Vanaf het vertrouwde LAN: geen MFA
