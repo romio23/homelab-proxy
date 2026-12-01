@@ -16,6 +16,8 @@ cd "$APP_DIR" || exit 1
 REQ=data/update-request
 STATUS=data/update-status.json
 GITHUB_REPO="romio23/homelab-proxy"; GITHUB_BRANCH="main"
+GITHUB_TOKEN=""
+[ -f .env ] && { v=$(grep -E '^GITHUB_TOKEN=.+' .env | tail -1 | cut -d= -f2-); GITHUB_TOKEN="$v"; }
 [ -f .env ] && { v=$(grep -E '^GITHUB_REPO=.+' .env | tail -1 | cut -d= -f2-); [ -n "$v" ] && GITHUB_REPO="$v"
                  v=$(grep -E '^GITHUB_BRANCH=.+' .env | tail -1 | cut -d= -f2-); [ -n "$v" ] && GITHUB_BRANCH="$v"; }
 
@@ -44,7 +46,9 @@ case "$ACTION" in
 update)
   status running "Nieuwe versie ophalen"
   mkdir -p "$TMP/src"
-  curl -fsSL "https://codeload.github.com/$GITHUB_REPO/tar.gz/refs/heads/$GITHUB_BRANCH" | tar xz -C "$TMP/src" --strip-components=1 \
+  if [ -n "$GITHUB_TOKEN" ]; then URL="https://api.github.com/repos/$GITHUB_REPO/tarball/$GITHUB_BRANCH"; AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  else URL="https://codeload.github.com/$GITHUB_REPO/tar.gz/refs/heads/$GITHUB_BRANCH"; AUTH=(); fi
+  curl -fsSL "${AUTH[@]}" "$URL" | tar xz -C "$TMP/src" --strip-components=1 \
     || fail "Ophalen" "Downloaden van github.com/$GITHUB_REPO ($GITHUB_BRANCH) mislukt"
   [ -f "$TMP/src/docker-compose.yml" ] && [ -f "$TMP/src/dashboard/app/version.py" ] || fail "Ophalen" "De download ziet er niet uit als Homelab Proxy"
   TO=$(ver "$TMP/src/dashboard/app/version.py")

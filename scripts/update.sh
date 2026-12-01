@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 TS=$(date +%Y%m%d-%H%M%S)
 mkdir -p backups
 mkdir -p authelia logs crowdsec/config crowdsec/data
-for k in CF_API_TOKEN CF_TUNNEL_TOKEN COMPOSE_PROFILES CF_READ_ONLY; do
+for k in CF_API_TOKEN CF_TUNNEL_TOKEN COMPOSE_PROFILES CF_READ_ONLY GITHUB_TOKEN; do
   grep -q "^$k=" .env || echo "$k=" >> .env
 done
 for k in CROWDSEC_BOUNCER_KEY CROWDSEC_REG_TOKEN; do

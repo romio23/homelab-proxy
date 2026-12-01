@@ -15,6 +15,7 @@ from .version import __version__
 
 REPO = os.environ.get("GITHUB_REPO", "romio23/homelab-proxy").strip() or "romio23/homelab-proxy"
 BRANCH = os.environ.get("GITHUB_BRANCH", "main").strip() or "main"
+TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()          # alleen voor een privé-repo
 REQUEST = config.DATA_DIR / "update-request"
 STATUS = config.DATA_DIR / "update-status.json"
 HELPER_ALIVE = config.DATA_DIR / "updater-installed"      # door install-updater.sh gezet
@@ -41,7 +42,9 @@ async def check() -> dict:
     url = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/dashboard/app/version.py"
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True, trust_env=False) as c:
-            r = await c.get(url)
+            r = await c.get(url, headers={"Authorization": f"Bearer {TOKEN}"} if TOKEN else {})
+        if r.status_code == 404 and not TOKEN:
+            raise ValueError("repo niet gevonden of privé (zet GITHUB_TOKEN in .env)")
         r.raise_for_status()
         m = _ver_re.search(r.text)
         if not m:

@@ -21,6 +21,7 @@ set -Eeuo pipefail
 GITHUB_REPO="${GITHUB_REPO:-romio23/homelab-proxy}"
 GITHUB_BRANCH="${GITHUB_BRANCH:-main}"
 SOURCE="${SOURCE:-}"          # optioneel: lokaal .zip/.tar.gz of map
+GITHUB_TOKEN="${GITHUB_TOKEN:-}"  # alleen nodig bij een privé-repo (fine-grained token, Contents: Read-only)
 
 APP="Homelab Proxy"
 APP_DIR="/opt/homelab-proxy"
@@ -222,9 +223,22 @@ fetch_source() { # $1 = doelmap op de host
       cp -a "${top:-$x}/." "$dst/"
     else tar xzf "$SOURCE" -C "$dst" --strip-components=1; fi
   else
-    curl -fsSL "https://codeload.github.com/$GITHUB_REPO/tar.gz/refs/heads/$GITHUB_BRANCH" | tar xz -C "$dst" --strip-components=1
+    if [ -n "$GITHUB_TOKEN" ]; then
+      curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$GITHUB_REPO/tarball/$GITHUB_BRANCH" | tar xz -C "$dst" --strip-components=1 \
+        || { msg_error "Downloaden met GITHUB_TOKEN mislukt: controleer het token, de repo-naam en of het token Contents: Read-only heeft"; trap - ERR; exit 1; }
+    else
+      curl -fsSL "https://codeload.github.com/$GITHUB_REPO/tar.gz/refs/heads/$GITHUB_BRANCH" | tar xz -C "$dst" --strip-components=1 \
+        || { msg_error "Downloaden van github.com/$GITHUB_REPO mislukt. Is de repo privé? Zet dan GITHUB_TOKEN=... (zie README)"; trap - ERR; exit 1; }
+    fi
   fi
   [ -f "$dst/docker-compose.yml" ] || { msg_error "Geen docker-compose.yml gevonden in de bron"; trap - ERR; exit 1; }
+}
+
+store_token() { # bewaar GITHUB_TOKEN in de .env van de container (voor updateknop en updatecontrole)
+  [ -n "$GITHUB_TOKEN" ] || return 0
+  printf 'GITHUB_TOKEN=%s\n' "$GITHUB_TOKEN" > "$TMPDIR_HP/gh.env"
+  pct push "$CTID" "$TMPDIR_HP/gh.env" /tmp/gh.env --perms 600
+  ct "cd $APP_DIR && sed -i '/^GITHUB_TOKEN=/d' .env && cat /tmp/gh.env >> .env && chmod 600 .env; rm -f /tmp/gh.env"
 }
 
 push_dir() { # host-map → container-map (via tar, behoudt rechten)
@@ -318,6 +332,7 @@ CROWDSEC_BOUNCER_KEY=$(openssl rand -hex 24)
 CROWDSEC_REG_TOKEN=$(openssl rand -hex 24)
 EOF
   pct push "$CTID" "$TMPDIR_HP/env" "$APP_DIR/.env" --perms 600
+  store_token
   ct "cd $APP_DIR && mkdir -p data authelia logs crowdsec/config crowdsec/data traefik/dynamic traefik/letsencrypt secrets && chmod 700 data secrets && chmod +x scripts/*.sh"
   if [ -n "$KEYFILE" ]; then
     pct push "$CTID" "$KEYFILE" "$APP_DIR/secrets/transip.key" --perms 600
@@ -406,7 +421,8 @@ update() {
   ct "chmod +x $APP_DIR/scripts/*.sh"
   ct "bash $APP_DIR/scripts/install-updater.sh" || true     # knop 'Nu bijwerken' in het dashboard
   # nieuwe instellingen (leeg) toevoegen aan een oudere .env
-  ct "cd $APP_DIR && for k in CF_API_TOKEN CF_TUNNEL_TOKEN COMPOSE_PROFILES CF_READ_ONLY; do grep -q \"^\$k=\" .env || echo \"\$k=\" >> .env; done"
+  ct "cd $APP_DIR && for k in CF_API_TOKEN CF_TUNNEL_TOKEN COMPOSE_PROFILES CF_READ_ONLY GITHUB_TOKEN; do grep -q \"^\$k=\" .env || echo \"\$k=\" >> .env; done"
+  store_token
   # sleutels voor CrowdSec genereren als ze nog ontbreken
   ct "cd $APP_DIR && for k in CROWDSEC_BOUNCER_KEY CROWDSEC_REG_TOKEN; do grep -qE \"^\$k=.+\" .env || { sed -i \"/^\$k=/d\" .env; echo \"\$k=\$(openssl rand -hex 24)\" >> .env; }; done; mkdir -p logs crowdsec/config crowdsec/data"
   local newv; newv=$(grep -ho '[0-9][0-9.]*' "$TMPDIR_HP/src/dashboard/app/version.py" 2>/dev/null | head -1 || true)

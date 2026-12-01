@@ -116,6 +116,7 @@ services:
       - CROWDSEC_GEOIP=/crowdsec-data/GeoLite2-City.mmdb
       - GITHUB_REPO=${GITHUB_REPO:-romio23/homelab-proxy}
       - GITHUB_BRANCH=${GITHUB_BRANCH:-main}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
     volumes:
       - ./data:/data
       - ./.env:/app-env/.env:ro      # alleen voor de back-up

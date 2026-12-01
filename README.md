@@ -338,6 +338,17 @@ Nieuwe versie? Verhoog `__version__` in `dashboard/app/version.py` en voeg een r
 cd /opt/homelab-proxy && bash scripts/self-update.sh restore backup-JJJJMMDD-UUMMSS.tgz
 ```
 
+### Privé GitHub-repo
+
+Staat de repo op privé, maak dan op GitHub een *fine-grained personal access token* aan met alleen **Contents: Read-only** op deze ene repo. Geef het token mee aan het node-script; het wordt bewaard als `GITHUB_TOKEN` in de `.env` in de container, zodat ook de updateknop en de versiecontrole in het dashboard blijven werken:
+
+```bash
+export GITHUB_TOKEN=github_pat_xxx
+bash -c "$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" https://raw.githubusercontent.com/romio23/homelab-proxy/main/scripts/homelab-proxy.sh)" -- update 112
+```
+
+Zonder token blijft alles werken voor een publieke repo.
+
 ## Onderhoud
 
 ```bash
