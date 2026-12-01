@@ -1,0 +1,5 @@
+# Welke logs CrowdSec leest (gemount als /etc/crowdsec/acquis.d/homelab-proxy.yaml)
+filenames:
+  - /logs/access.log
+labels:
+  type: traefik

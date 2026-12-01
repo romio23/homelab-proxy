@@ -1,0 +1,200 @@
+# Homelab Proxy — Traefik + dashboard (+ optioneel Cloudflare Tunnel)
+# Start:  docker compose up -d --build
+# Logs:   docker compose logs -f
+# Cloudflare Tunnel aan: zet COMPOSE_PROFILES=cloudflare en CF_TUNNEL_TOKEN in .env
+
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.30.0.0/24}
+
+services:
+  traefik:
+    image: traefik:v3.5
+    container_name: traefik
+    restart: unless-stopped
+    networks:
+      proxy:
+        ipv4_address: ${TRAEFIK_IP:-172.30.0.2}
+    ports:
+      - "80:80"        # HTTP (wordt doorgestuurd naar HTTPS)
+      - "443:443"      # HTTPS — deze twee forward je vanaf de MikroTik (niet nodig bij alleen Tunnel)
+      - "8081:8080"    # Traefik's eigen dashboard (alleen LAN, NIET forwarden)
+    environment:
+      # lego (de ACME-client in Traefik) gebruikt deze voor de DNS-01 challenge
+      - TRANSIP_ACCOUNT_NAME=${TRANSIP_LOGIN:-}
+      - TRANSIP_PRIVATE_KEY_PATH=/secrets/transip.key
+      - TRANSIP_PROPAGATION_TIMEOUT=600
+      - TRANSIP_POLLING_INTERVAL=15
+      - CF_DNS_API_TOKEN=${CF_API_TOKEN:-}
+      - CLOUDFLARE_PROPAGATION_TIMEOUT=300
+    command:
+      - --log.level=${TRAEFIK_LOG_LEVEL:-INFO}
+      - --accesslog=true
+      # Toegangslog als JSON naar een bestand: CrowdSec leest dit om aanvallers te herkennen
+      - --accesslog.filepath=/logs/access.log
+      - --accesslog.format=json
+      - --accesslog.fields.headers.defaultmode=drop
+      - --accesslog.fields.headers.names.User-Agent=keep
+      - --accesslog.fields.headers.names.Referer=keep
+      - --api.dashboard=true
+      - --api.insecure=true
+      - --ping=true
+      # Entrypoints
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls=true
+      # X-Forwarded-For alleen geloven van cloudflared en de Cloudflare-servers
+      - --entrypoints.websecure.forwardedheaders.trustedips=${CF_TUNNEL_IP:-172.30.0.10}/32,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
+      # Config die het dashboard genereert
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
+      # Let's Encrypt via TransIP DNS-01 (wildcards mogelijk)
+      - --certificatesresolvers.transip.acme.email=${ACME_EMAIL}
+      - --certificatesresolvers.transip.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.transip.acme.caserver=${ACME_CASERVER:-https://acme-v02.api.letsencrypt.org/directory}
+      - --certificatesresolvers.transip.acme.dnschallenge.provider=transip
+      # Publieke resolvers, zodat Pi-hole split-DNS de challenge-check niet verstoort
+      - --certificatesresolvers.transip.acme.dnschallenge.resolvers=1.1.1.1:53,8.8.8.8:53
+      # Let's Encrypt via Cloudflare DNS-01 (voor domeinen met DNS bij Cloudflare)
+      - --certificatesresolvers.cloudflare.acme.email=${ACME_EMAIL}
+      - --certificatesresolvers.cloudflare.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.cloudflare.acme.caserver=${ACME_CASERVER:-https://acme-v02.api.letsencrypt.org/directory}
+      - --certificatesresolvers.cloudflare.acme.dnschallenge.provider=cloudflare
+      - --certificatesresolvers.cloudflare.acme.dnschallenge.resolvers=1.1.1.1:53,8.8.8.8:53
+    volumes:
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - ./traefik/letsencrypt:/letsencrypt
+      - ./secrets/transip.key:/secrets/transip.key:ro
+      - ./logs:/logs
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  dashboard:
+    build: ./dashboard
+    container_name: proxy-dashboard
+    restart: unless-stopped
+    networks:
+      proxy:
+        ipv4_address: ${DASHBOARD_IP:-172.30.0.3}
+    depends_on:
+      - traefik
+    ports:
+      - "8080:8080"    # Dashboard (alleen LAN, NIET forwarden)
+    environment:
+      - TZ=${TZ:-Europe/Amsterdam}
+      - ADMIN_USER=${ADMIN_USER:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - SECRET_KEY=${SECRET_KEY:-}
+      - ALLOWED_NETS=${ALLOWED_NETS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      - TRANSIP_LOGIN=${TRANSIP_LOGIN:-}
+      - TRANSIP_KEY_PATH=/secrets/transip.key
+      - TRANSIP_READ_ONLY=${TRANSIP_READ_ONLY:-false}
+      - CF_API_TOKEN=${CF_API_TOKEN:-}
+      - CF_TUNNEL_TOKEN=${CF_TUNNEL_TOKEN:-}
+      - CF_READ_ONLY=${CF_READ_ONLY:-false}
+      - CF_TUNNEL_IP=${CF_TUNNEL_IP:-172.30.0.10}
+      - DOCKER_SUBNET=${DOCKER_SUBNET:-172.30.0.0/24}
+      - TUNNEL_ORIGIN=https://traefik:443
+      - DYNAMIC_DIR=/traefik/dynamic
+      - ACME_JSON=/traefik/letsencrypt/acme.json
+      - TRAEFIK_API=http://traefik:8080
+      - DATA_DIR=/data
+      - PUBLIC_IP=${PUBLIC_IP:-}
+      - AUTHELIA_DIR=/authelia
+      - AUTHELIA_INTERNAL=http://authelia:9091
+      - CROWDSEC_LAPI=http://crowdsec:8080
+      - CROWDSEC_REG_TOKEN=${CROWDSEC_REG_TOKEN:-}
+      - GATE_URL=http://gate:8090
+      - TRAEFIK_ACCESS_LOG=/logs/access.log
+      - CROWDSEC_GEOIP=/crowdsec-data/GeoLite2-City.mmdb
+    volumes:
+      - ./data:/data
+      - ./authelia:/authelia
+      - ./logs:/logs
+      - ./crowdsec/data:/crowdsec-data:ro
+      - ./traefik/dynamic:/traefik/dynamic
+      - ./traefik/letsencrypt:/traefik/letsencrypt:ro
+      - ./secrets/transip.key:/secrets/transip.key:ro
+
+  # Controleert elk verzoek (CrowdSec, blacklists, eigen lijsten, landen). Zelfde image als het dashboard.
+  gate:
+    build: ./dashboard
+    container_name: gate
+    restart: unless-stopped
+    command: ["uvicorn", "app.gate:app", "--host", "0.0.0.0", "--port", "8090", "--no-access-log", "--no-proxy-headers"]
+    networks:
+      proxy:
+        ipv4_address: ${GATE_IP:-172.30.0.12}
+    environment:
+      - TZ=${TZ:-Europe/Amsterdam}
+      - SECURITY_DIR=/data/security
+      - CROWDSEC_LAPI=http://crowdsec:8080
+      - CROWDSEC_BOUNCER_KEY=${CROWDSEC_BOUNCER_KEY:-}
+      - DOCKER_SUBNET=${DOCKER_SUBNET:-172.30.0.0/24}
+      - GEOIP_PATHS=/crowdsec-data/GeoLite2-City.mmdb:/data/security/geoip/dbip-country-lite.mmdb
+    volumes:
+      - ./data/security:/data/security
+      - ./crowdsec/data:/crowdsec-data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8090/healthz')"]
+      interval: 30s
+      timeout: 5s
+
+  # CrowdSec: herkent aanvallers in de Traefik-log en haalt de gedeelde community-blacklist op
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.2
+    container_name: crowdsec
+    restart: unless-stopped
+    networks:
+      proxy:
+        ipv4_address: ${CROWDSEC_IP:-172.30.0.13}
+    environment:
+      - TZ=${TZ:-Europe/Amsterdam}
+      - COLLECTIONS=crowdsecurity/linux crowdsecurity/traefik crowdsecurity/http-cve
+      - PARSERS=crowdsecurity/whitelists
+      - BOUNCER_KEY_gate=${CROWDSEC_BOUNCER_KEY:-}
+      - CROWDSEC_REG_TOKEN=${CROWDSEC_REG_TOKEN:-}
+    volumes:
+      - ./crowdsec/config:/etc/crowdsec
+      - ./crowdsec/data:/var/lib/crowdsec/data
+      - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.d/homelab-proxy.yaml:ro
+      - ./crowdsec/config.yaml.local:/etc/crowdsec/config.yaml.local:ro
+      - ./logs:/logs:ro
+
+  # Inlogportaal met MFA. Wacht tot het dashboard een configuratie schrijft
+  # (zodra er een gebruiker is en een host met MFA) en herstart bij wijzigingen.
+  authelia:
+    image: authelia/authelia:4.39
+    container_name: authelia
+    restart: unless-stopped
+    networks:
+      proxy:
+        ipv4_address: ${AUTHELIA_IP:-172.30.0.11}
+    environment:
+      - TZ=${TZ:-Europe/Amsterdam}
+    entrypoint: ["/bin/sh", "/run-authelia.sh"]
+    volumes:
+      - ./authelia:/config
+      - ./scripts/authelia-run.sh:/run-authelia.sh:ro
+
+  # Alleen actief met COMPOSE_PROFILES=cloudflare in .env
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    restart: unless-stopped
+    profiles: ["cloudflare"]
+    networks:
+      proxy:
+        ipv4_address: ${CF_TUNNEL_IP:-172.30.0.10}
+    depends_on:
+      - traefik
+    environment:
+      - TUNNEL_TOKEN=${CF_TUNNEL_TOKEN:-}
+    command: tunnel --no-autoupdate --metrics 0.0.0.0:2000 run

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homelab Proxy</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2335c5f4'/><path d='M8 16h16M18 10l6 6-6 6' stroke='%23111' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- Login -->
+<div id="login" class="login hidden">
+  <form id="loginForm" class="login-card">
+    <div class="brand big"><span class="logo">⇢</span> Homelab Proxy</div>
+    <label>Gebruikersnaam<input name="username" autocomplete="username" required></label>
+    <label>Wachtwoord<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary" type="submit">Inloggen</button>
+    <p class="err" id="loginErr"></p>
+  </form>
+</div>
+
+<!-- App -->
+<div id="app" class="layout hidden">
+  <aside class="sidebar">
+    <div class="brand"><span class="logo">⇢</span> Homelab Proxy</div>
+    <nav>
+      <a data-view="hosts" class="active"><i>◉</i> Proxy-hosts</a>
+      <a data-view="proxmox"><i>▦</i> Proxmox</a>
+      <a data-view="certs"><i>🔒</i> Certificaten</a>
+      <a data-view="domains"><i>◎</i> Domeinen &amp; DNS</a>
+      <a data-view="cloudflare"><i>☁</i> Cloudflare</a>
+      <a data-view="mfa"><i>🔐</i> MFA-login</a>
+      <a data-view="security"><i>🛡</i> Beveiliging</a>
+      <a data-view="system"><i>⚙</i> Systeem</a>
+      <a data-view="log"><i>≡</i> Logboek</a>
+    </nav>
+    <div class="side-foot">
+      <div id="sideStatus"></div>
+      <button class="btn ghost small" id="logoutBtn">Uitloggen</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <h1 id="viewTitle">Proxy-hosts</h1>
+      <div class="top-actions" id="topActions"></div>
+    </header>
+    <section id="view" class="view"></section>
+  </main>
+</div>
+
+<!-- Modal -->
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head"><h2 id="modalTitle"></h2><button class="x" data-close>×</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

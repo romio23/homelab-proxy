@@ -1,0 +1,9 @@
+# Aanvulling op de standaardconfig van CrowdSec (gemount als /etc/crowdsec/config.yaml.local)
+api:
+  server:
+    # Het dashboard meldt zich hiermee zelf aan om blokkades te kunnen bekijken en opheffen
+    auto_registration:
+      enabled: true
+      token: "${CROWDSEC_REG_TOKEN}"
+      allowed_ranges:
+        - 172.30.0.0/24

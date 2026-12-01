@@ -1,0 +1,19 @@
+# Runtime data and secrets: never commit
+.env
+backups/
+data/*
+!data/.keep
+secrets/*
+!secrets/.keep
+authelia/*
+!authelia/.keep
+logs/*
+!logs/.keep
+crowdsec/config/*
+crowdsec/data/*
+traefik/letsencrypt/*
+!traefik/letsencrypt/.keep
+traefik/dynamic/managed.yml
+__pycache__/
+*.pyc
+*.key
