@@ -1,2 +1,2 @@
 """Versienummer van Homelab Proxy (semver). Het installatiescript leest dit bestand ook."""
-__version__ = "1.3.0"
+__version__ = "1.4.0"

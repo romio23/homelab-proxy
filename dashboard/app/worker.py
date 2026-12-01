@@ -238,6 +238,14 @@ async def scheduled_backup():
         await notify.notify("backup_failed", "Automatische back-up mislukt", str(e), key="backup", cooldown=6 * 3600)
 
 
+async def block_stats():
+    from . import blockstats
+    await asyncio.to_thread(blockstats.ingest)
+    if time.time() - state.get("stats_pruned", 0) > 6 * 3600:
+        state["stats_pruned"] = time.time()
+        await asyncio.to_thread(blockstats.prune)
+
+
 async def check_update():
     from . import notify, updater
     info = await updater.check()
@@ -279,6 +287,7 @@ def start() -> list[asyncio.Task]:
         asyncio.create_task(_loop(security_maintenance, 3600, 30)),
         asyncio.create_task(_loop(sync_dns, config.DDNS_INTERVAL, 10)),
         asyncio.create_task(_loop(_notify_checks, 60, 90)),
+        asyncio.create_task(_loop(block_stats, 60, 45)),
         asyncio.create_task(_loop(check_update, 6 * 3600, 60)),
         asyncio.create_task(_loop(scheduled_backup, 3600, 120)),
     ]

@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import (activity, authelia, backup, certs, config, db, history, hosttest, notify, oidc, proxmox, scan, security,
+from . import (activity, authelia, backup, blockstats, certs, config, db, history, hosttest, notify, oidc, proxmox, scan, security,
                traefik_cfg, updater, worker)
 from .version import __version__
 from .cloudflare import CFError, client as cf
@@ -860,6 +860,11 @@ async def sec_alerts(hours: int = 72):
 @app.get("/api/security/blocks")
 async def sec_blocks():
     return {"blocks": security.recent_blocks()}
+
+
+@app.get("/api/security/stats")
+async def sec_stats():
+    return await asyncio.to_thread(blockstats.summary)
 
 
 @app.get("/api/security/lookup")

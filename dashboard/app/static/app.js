@@ -923,12 +923,6 @@ VIEWS.security = async () => {
         <div>Landendatabase</div><div>${g.geo && g.geo.loaded ? `<span class="badge ok">geladen</span> <span class="sub">${esc((g.geo.path || "").includes("dbip") ? "DB-IP Lite — IP Geolocation by DB-IP (db-ip.com)" : "GeoLite2 via CrowdSec")}</span>` : '<span class="sub">nog niet beschikbaar: wordt binnen een uur na het opstarten opgehaald, of klik bij Blacklists op "Nu bijwerken"</span>'}</div>
       </div></div>
 
-    <div class="card"><div class="card-head"><h3>IP opzoeken</h3><span class="sub">Zou dit adres worden geblokkeerd, en waarom?</span></div>
-      <div class="card-body"><div class="hostline" style="gap:8px"><input id="lkIp" placeholder="bijv. 185.220.101.4" style="max-width:260px"><button class="btn" id="lkBtn">Opzoeken</button></div><div id="lkRes" style="margin-top:10px"></div></div></div>
-
-    <div class="card" id="blocksCard"><div class="card-head"><h3>Recent geblokkeerd</h3><span class="sub">Door de gate, met reden</span></div><div class="empty">Laden…</div></div>
-    <div class="card" id="alertsCard"><div class="card-head"><h3>Detecties door CrowdSec</h3><span class="sub">Aanvallen die jouw CrowdSec zelf herkende (72 uur)</span></div><div class="empty">Laden…</div></div>
-
     <form class="card" id="ccForm"><div class="card-head"><h3>Landblokkering</h3></div><div class="card-body" style="display:grid;gap:12px">
       <div class="via" style="grid-template-columns:repeat(3,1fr)">
         <label class="via-opt"><input type="radio" name="mode" value="off" ${s.country_mode === "off" ? "checked" : ""}><b>Uit</b><span>Alle landen toegestaan</span></label>
@@ -958,7 +952,15 @@ VIEWS.security = async () => {
 
     <div class="card"><div class="card-head"><h3>Per host</h3><span class="sub">Zet de beveiliging uit voor een host die er last van heeft</span></div>
       <div class="tablewrap"><table><tbody>${r.hosts.map((h) => `<tr><td>${esc(h.fqdn)}${h.system ? ' <span class="badge ok">MFA-portaal</span>' : ""}</td>
-        <td><div class="actions"><label class="switch small"><input type="checkbox" ${h.shield || h.system ? "checked" : ""} ${h.system ? "disabled" : ""} onchange="secHost(${h.id}, this.checked)"><span></span></label></div></td></tr>`).join("") || `<tr><td class="empty">Geen hosts</td></tr>`}</tbody></table></div></div>`;
+        <td><div class="actions"><label class="switch small"><input type="checkbox" ${h.shield || h.system ? "checked" : ""} ${h.system ? "disabled" : ""} onchange="secHost(${h.id}, this.checked)"><span></span></label></div></td></tr>`).join("") || `<tr><td class="empty">Geen hosts</td></tr>`}</tbody></table></div></div>
+
+    <div class="card"><div class="card-head"><h3>IP opzoeken</h3><span class="sub">Zou dit adres worden geblokkeerd, en waarom?</span></div>
+      <div class="card-body"><div class="hostline" style="gap:8px"><input id="lkIp" placeholder="bijv. 185.220.101.4" style="max-width:260px"><button class="btn" id="lkBtn">Opzoeken</button></div><div id="lkRes" style="margin-top:10px"></div></div></div>
+
+    <div class="card" id="statsCard"><div class="card-head"><h3>Statistieken</h3><span class="sub">Geblokkeerde verzoeken</span></div><div class="empty">Laden…</div></div>
+
+    <div class="card" id="blocksCard"><div class="card-head"><h3>Recent geblokkeerd</h3><span class="sub">Door de gate, met reden</span></div><div class="empty">Laden…</div></div>
+    <div class="card" id="alertsCard"><div class="card-head"><h3>Detecties door CrowdSec</h3><span class="sub">Aanvallen die jouw CrowdSec zelf herkende (72 uur)</span></div><div class="empty">Laden…</div></div>`;
 
   // status-schakelaar
   $("#secOn").onchange = async (e) => {
@@ -999,6 +1001,21 @@ VIEWS.security = async () => {
       $("#lkRes").innerHTML = `${flag(x.country)} ${esc(x.country ? cname(x.country) : "land onbekend")} — ${x.blocked ? `<span class="badge bad">geblokkeerd</span> ${esc(x.category)}: ${esc(x.reason)}` : `<span class="badge ok">toegestaan</span>${x.lan ? " (LAN)" : x.allowlisted ? " (altijd toestaan)" : ""}`}`;
     } catch (err) { $("#lkRes").innerHTML = `<span style="color:var(--bad)">${esc(err.message)}</span>`; }
   };
+  // statistieken
+  api("/api/security/stats").then((st) => {
+    const max = Math.max(1, ...st.hours.map((h) => h.n));
+    const bars = st.hours.map((h) => `<span style="flex:1;display:flex;align-items:flex-end;height:60px" title="${esc(new Date(h.hour * 1000).toLocaleString("nl-NL", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}: ${h.n} geblokkeerd"><span style="width:100%;height:${h.n ? Math.max(4, Math.round(h.n / max * 60)) : 1}px;background:${h.n ? "var(--bad)" : "var(--line)"};border-radius:2px"></span></span>`).join("");
+    const ctry = (a) => a.map((c) => `${flag(c.key)} ${esc(cname(c.key))} <span class="sub">(${c.n.toLocaleString("nl-NL")})</span>`).join(" · ") || '<span class="sub">–</span>';
+    $("#statsCard").innerHTML = `<div class="card-head"><h3>Statistieken</h3><span class="sub">Geblokkeerde verzoeken door de gate${st.since ? ", sinds " + esc(new Date(st.since * 3600 * 1000).toLocaleDateString("nl-NL")) : ""}</span></div>
+      <div class="card-body">
+        <div class="stats" style="margin-bottom:12px"><div class="stat"><div class="v">${st.total_24h.toLocaleString("nl-NL")}</div><div class="l">Laatste 24 uur</div></div>
+          <div class="stat"><div class="v">${st.total_7d.toLocaleString("nl-NL")}</div><div class="l">Laatste 7 dagen</div></div></div>
+        <div style="display:flex;gap:2px">${bars}</div>
+        <div class="sub" style="display:flex;justify-content:space-between;margin:4px 0 12px"><span>24 uur geleden</span><span>nu</span></div>
+        <div class="kv"><div>Top landen (24 uur)</div><div>${ctry(st.countries_24h)}</div><div>Top landen (7 dagen)</div><div>${ctry(st.countries_7d)}</div></div>
+      </div>
+      ${st.categories.length ? `<div class="tablewrap"><table><thead><tr><th>Reden</th><th>24 uur</th><th>7 dagen</th></tr></thead><tbody>${st.categories.map((c) => `<tr><td><span class="badge bad">${esc(c.key)}</span></td><td>${c.h24.toLocaleString("nl-NL")}</td><td>${c.d7.toLocaleString("nl-NL")}</td></tr>`).join("")}</tbody></table></div>` : '<div class="card-body sub">Nog geen geblokkeerde verzoeken geteld. Nieuwe blokkades verschijnen hier binnen een minuut.</div>'}`;
+  }).catch(() => { $("#statsCard").remove(); });
   // recent geblokkeerd + detecties (los laden)
   api("/api/security/blocks").then((b) => {
     $("#blocksCard").innerHTML = `<div class="card-head"><h3>Recent geblokkeerd</h3><span class="sub">Door de gate, met reden</span></div>
