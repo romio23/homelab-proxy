@@ -353,7 +353,8 @@ EOF
   msg_info "Dashboard controleren"
   local ok=0
   for _ in $(seq 1 30); do
-    pct exec "$CTID" -- curl -fs http://127.0.0.1:8080/healthz >/dev/null 2>&1 && { ok=1; break; }
+    code=$(pct exec "$CTID" -- curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/healthz 2>/dev/null || true)
+    [ "$code" = 200 ] || [ "$code" = 403 ] && { ok=1; break; }
     sleep 2
   done
   if [ $ok = 1 ]; then msg_ok "Dashboard reageert"; else msg_warn "Dashboard reageert nog niet — kijk met: pct exec $CTID -- docker compose -f $APP_DIR/docker-compose.yml logs"; fi

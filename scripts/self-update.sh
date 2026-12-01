@@ -35,7 +35,20 @@ status() { # state step [message]
 }
 fail() { status error "$1" "$2"; echo "FOUT: $2" >&2; exit 1; }
 wait_healthy() {
-  for _ in $(seq 1 45); do curl -fs http://127.0.0.1:8080/healthz >/dev/null 2>&1 && return 0; sleep 2; done
+  # Docker's eigen healthcheck van het dashboard: de poort vanaf de host kan een 403 geven (Docker-IP's staan
+  # bewust niet in 'Dashboard toegestaan vanaf'), dus een curl vanaf de host is geen betrouwbare controle.
+  local cid st code
+  for _ in $(seq 1 90); do
+    cid=$(docker compose ps -q dashboard 2>/dev/null | head -1)
+    if [ -n "$cid" ]; then
+      st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null)
+      [ "$st" = healthy ] || [ "$st" = running ] && return 0
+    else
+      code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/healthz 2>/dev/null)
+      [ "$code" = 200 ] || [ "$code" = 403 ] && return 0
+    fi
+    sleep 2
+  done
   return 1
 }
 FROM=$(ver dashboard/app/version.py)

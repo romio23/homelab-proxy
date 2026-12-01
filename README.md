@@ -1,6 +1,6 @@
 # Homelab Proxy
 
-**Versie 1.5.2.** Het versienummer staat in het dashboard (zijbalk en pagina *Systeem*) en het
+**Versie 1.5.3.** Het versienummer staat in het dashboard (zijbalk en pagina *Systeem*) en het
 installatiescript toont bij een update "versie X → Y". Wijzigingen per versie: zie [Wat is er nieuw](#wat-is-er-nieuw).
 
 Reverse proxy voor je homelab: **Traefik** doet het proxy-werk en haalt Let's Encrypt-certificaten
@@ -320,6 +320,7 @@ Een herkende aanvaller wordt standaard 4 uur geblokkeerd.
 
 | Versie | Wijzigingen |
 | --- | --- |
+| 1.5.3 | De updateknop controleert na het bijwerken Docker's eigen healthcheck van het dashboard in plaats van een aanvraag vanaf de host (die een 403 kon geven en een onterechte foutmelding veroorzaakte). |
 | 1.5.2 | *Nu controleren* ziet een nieuwe versie direct, zonder te wachten op de cache van GitHub. |
 | 1.5.1 | De updateknop zegt *Geen update beschikbaar* als je al de nieuwste versie hebt, en weigert een oudere versie te installeren. |
 | 1.5.0 | **Instellingen per host** (knop ⚙ bij een host): maximale uploadgrootte en het aantal aanvragen per seconde per bezoeker. Standaard blijft alles zoals het was (geen uploadlimiet, 100 aanvragen per seconde). |
