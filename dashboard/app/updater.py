@@ -42,7 +42,11 @@ async def check() -> dict:
     url = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/dashboard/app/version.py"
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True, trust_env=False) as c:
-            r = await c.get(url, headers={"Authorization": f"Bearer {TOKEN}"} if TOKEN else {})
+            headers = {"Cache-Control": "no-cache"}
+            if TOKEN:
+                headers["Authorization"] = f"Bearer {TOKEN}"
+            # Unieke query: raw.githubusercontent.com bewaart een bestand ±5 minuten in de cache
+            r = await c.get(url, params={"x": int(time.time())}, headers=headers)
         if r.status_code == 404 and not TOKEN:
             raise ValueError("repo niet gevonden of privé (zet GITHUB_TOKEN in .env)")
         r.raise_for_status()
