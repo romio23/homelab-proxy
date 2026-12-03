@@ -110,7 +110,7 @@ async def describe(local: dict, fetch=None) -> list[dict]:
         row = {"image": image[:120], "installed": None, "latest": None, "update": None, "note": None}
         rows.append(row)
         ref = parse_ref(image)
-        if not ref or ref[0] not in REGISTRIES:
+        if not ref or ref[0] not in REGISTRIES or image.startswith("homelab-proxy-"):   # compose bouwt dashboard en gate zelf
             row["note"] = "zelf gebouwd of eigen register: niet gecontroleerd"
             continue
         if not digests:

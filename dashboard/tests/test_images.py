@@ -38,6 +38,12 @@ t("ghcr.io is its own registry", images.parse_ref("ghcr.io/x/y:1")[0] == "ghcr.i
 t("digest-pinned and odd names are refused", images.parse_ref("a@sha256:" + "a" * 64) is None and images.parse_ref("../x") is None
   and images.parse_ref("a/../b:1") is None and images.parse_ref("UPPER:1") is not None)
 
+# compose-built images are never looked up, even when they carry digests
+_c=[]
+async def _f(*a): _c.append(a); return None
+_r=asyncio.run(images.describe({"images":[{"image":"homelab-proxy-dashboard","digests":[H("a")]}]}, _f))
+t("a built image with digests is skipped without a request", _r[0]["update"] is None and "gebouwd" in _r[0]["note"] and not _c)
+
 # ---- describe ----
 calls = []
 async def fake(reg, path, tag):
