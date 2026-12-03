@@ -1,0 +1,23 @@
+# Dependabot stelt nieuwe versies voor (als pull request); er wordt niets vanzelf doorgevoerd.
+# Beveiligingsmeldingen (Dependabot security updates) zet je apart aan in GitHub: Settings > Code security.
+version: 2
+updates:
+  # Python-pakketten van het dashboard en de gate (exact vastgepind in dashboard/requirements.txt)
+  - package-ecosystem: pip
+    directory: /dashboard
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-patch:
+        update-types: [minor, patch]
+  # Basisimage van het dashboard (python:3.12-slim)
+  - package-ecosystem: docker
+    directory: /dashboard
+    schedule:
+      interval: monthly
+  # Images in docker-compose.yml (traefik, authelia, crowdsec, cloudflared)
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly

@@ -1068,14 +1068,14 @@ async function secAllow(ip) {
 
 VIEWS.system = async () => {
   const [st, tr, o] = await Promise.all([api("/api/settings"), api("/api/traefik/status"), api("/api/overview")]);
-  const [up, bk] = await Promise.all([api("/api/system/update").catch(() => null), api("/api/backups").catch(() => null)]);
+  const [up, bk, im] = await Promise.all([api("/api/system/update").catch(() => null), api("/api/backups").catch(() => null), api("/api/system/images").catch(() => null)]);
   actions(`<button class="btn" id="cTest">Test Cloudflare</button><button class="btn" id="tTest">Test TransIP</button><button class="btn" id="showCfg">Bekijk Traefik-config</button>`);
   $("#cTest").onclick = async () => { try { const r = await api("/api/settings/test-cloudflare", { method: "POST" }); toast(`✓ Cloudflare OK — ${r.zones.length} zone(s)${r.tunnel ? `, tunnel: ${r.tunnel}` : ""}`, "ok"); } catch (e) { toast(e.message, "bad"); } };
   $("#tTest").onclick = async () => { try { const r = await api("/api/settings/test-transip", { method: "POST" }); toast(`✓ TransIP OK — ${r.domains.length} domeinen`, "ok"); } catch (e) { toast(e.message, "bad"); } };
   $("#showCfg").onclick = async () => openModal("managed.yml (gegenereerd)", `<pre class="code">${esc(await api("/api/traefik/config"))}</pre>`);
   const bad = tr.routers.filter((r) => r.status !== "enabled" || r.errors.length);
   $("#view").innerHTML = `
-    ${up && bk ? updateCard(up) + backupCard(bk, up) : ""}
+    ${up && bk ? updateCard(up) + (im ? imagesCard(im, up, bk) : "") + backupCard(bk, up) : ""}
     <div class="card"><div class="card-head"><h3>Status</h3></div><div class="card-body kv">
       <div>Versie</div><div>Homelab Proxy <b>${esc(o.version || "?")}</b></div>
       <div>Traefik</div><div>${tr.up ? '<span class="badge ok">draait</span>' : `<span class="badge bad">niet bereikbaar</span> <span class="sub">${esc(tr.error || "")}</span>`}</div>
@@ -1092,7 +1092,7 @@ VIEWS.system = async () => {
       </tbody></table></div></div>
     <div class="card"><div class="card-head"><h3>Poorten met waarschuwing</h3><span class="sub">Publiceren vraagt extra bevestiging</span></div>
       <div class="card-body">${Object.entries(st.sensitive_ports).map(([p, n]) => `<span class="badge warn" style="margin:2px">${esc(p)} · ${esc(n)}</span>`).join(" ")}</div></div>`;
-  sysBind(up, bk);
+  sysBind(up, bk, im);
 };
 
 /* ---- updates en back-ups ---- */
@@ -1118,6 +1118,20 @@ function updateCard(u) {
       ${u.helper ? '<span class="sub">Maakt eerst een back-up. Het dashboard en je proxy zijn tijdens de update kort onderbroken.</span>' : '<span class="sub" style="color:var(--warn)">De update-knop is nog niet geïnstalleerd. Werk één keer bij met het commando op de Proxmox-node (zie README, hoofdstuk Bijwerken); daarna werkt deze knop.</span>'}
     </div></div></div>`;
 }
+function imagesCard(im, u, b) {
+  const running = (u.status && u.status.state === "running") || (b.status && b.status.state === "running");
+  const n = im.updates.length;
+  return `<div class="card"><div class="card-head"><h3>Containers</h3><button class="btn small" id="imgCheck">↻ Nu controleren</button></div><div class="card-body">
+    ${n ? `<div class="notice warn"><b>${n} container${n > 1 ? "s hebben" : " heeft"} een nieuwere versie.</b> Werk ze bij met de knop hieronder.</div>` : ""}
+    ${im.error ? `<div class="sub" style="color:var(--warn)">${esc(im.error)}</div>` : ""}
+    <div class="tablewrap"><table><thead><tr><th>Image</th><th>Status</th></tr></thead><tbody>
+    ${im.images.map((r) => `<tr><td><code>${esc(r.image)}</code></td><td>${r.update === true ? '<span class="badge warn">nieuwere versie</span>' : r.update === false ? '<span class="badge ok">up-to-date</span>' : `<span class="sub">${esc(r.note || "–")}</span>`}</td></tr>`).join("") || `<tr><td colspan="2" class="empty">${im.checked ? "Geen images gevonden." : "Nog niet gecontroleerd."}</td></tr>`}
+    </tbody></table></div>
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn primary" id="imgUpdate" ${im.helper && !running && n ? "" : "disabled"}>Containers bijwerken</button>
+      <span class="sub">${im.helper ? "Maakt eerst een back-up. Je proxy is tijdens het herstarten kort onderbroken." : "Hiervoor is de update-knop (helper) nodig, zie hierboven."}${im.checked ? ` · gecontroleerd ${ago(im.checked)}` : ""}</span>
+    </div></div></div>`;
+}
 function backupCard(b, u) {
   const running = (u.status && u.status.state === "running") || (b.status && b.status.state === "running");
   const bs = b.settings;
@@ -1134,11 +1148,16 @@ function backupCard(b, u) {
     </tbody></table></div>
     <p class="sub">Een back-up staat op dezelfde machine als de installatie. Download er af en toe een en bewaar die elders (bijvoorbeeld op je Synology).</p></div></div>`;
 }
-function sysBind(up, bk) {
+function sysBind(up, bk, im) {
   if (!up || !bk) return;
   const running = (up.status && up.status.state === "running") || (bk.status && bk.status.state === "running");
   if (running) setTimeout(() => { if (S.view === "system") VIEWS.system().catch(() => setTimeout(() => S.view === "system" && render(), 4000)); }, 3000);
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  on("#imgCheck", async () => { toast("Controleren…"); try { await api("/api/system/images/check", { method: "POST" }); render(); } catch (e) { toast(e.message, "bad"); } });
+  on("#imgUpdate", async () => {
+    if (!confirm(`${im.updates.length} container(s) bijwerken?\n\nEr wordt eerst een back-up gemaakt. Je proxy is tijdens het herstarten kort onderbroken.`)) return;
+    try { await api("/api/system/containers/update", { method: "POST" }); toast("Bijwerken gestart", "ok"); render(); } catch (e) { toast(e.message, "bad"); }
+  });
   on("#updCheck", async () => { try { await api("/api/system/update/check", { method: "POST" }); render(); } catch (e) { toast(e.message, "bad"); } });
   on("#updStart", async () => {
     if (!confirm(`Bijwerken naar ${up.latest}?\n\nEr wordt eerst een back-up gemaakt. Het dashboard en je proxy zijn kort onderbroken.`)) return;

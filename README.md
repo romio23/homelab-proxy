@@ -16,7 +16,7 @@ Reverse proxy voor je homelab: **Traefik** doet het proxy-werk en haalt Let's En
 
 ```
 Internet ─► MikroTik (80/443) ─► LXC homelab-proxy (Docker)
-                                  ├─ traefik      :80 :443   (+ :8081 eigen dashboard, LAN)
+                                  ├─ traefik      :80 :443   (+ :8081 eigen dashboard, alleen op de LXC zelf)
                                   └─ dashboard    :8080      (LAN)
                                        ├─ Proxmox API  → containers/VM's + IP's
                                        ├─ TransIP API  → DNS-records
@@ -108,7 +108,7 @@ Vervang `ether1` door je WAN-interface (of gebruik `in-interface-list=WAN`):
     action=dst-nat to-addresses=192.168.2.150 comment="homelab-proxy"
 ```
 
-Forward **nooit** 8080 of 8081: dat zijn de dashboards.
+Forward **nooit** 8080 of 8081: dat zijn de dashboards. Het Traefik-dashboard (8081) heeft geen inlog en luistert daarom standaard alleen op `127.0.0.1` van de LXC; open het van je eigen computer met `ssh -L 8081:127.0.0.1:8081 root@<ip-van-de-lxc>` en ga dan naar http://localhost:8081, of zet `TRAEFIK_DASHBOARD_BIND=<LAN-ip>` in `.env`.
 
 ## 6. Pi-hole: intern direct naar de proxy
 
@@ -320,6 +320,7 @@ Een herkende aanvaller wordt standaard 4 uur geblokkeerd.
 
 | Versie | Wijzigingen |
 | --- | --- |
+| 1.6.0 | **Dashboard-login:** na 5 foute pogingen vanaf één adres (of 30 vanaf alle adressen samen) is inloggen 15 minuten geblokkeerd; uitloggen trekt de sessie echt in (ook een gekopieerde cookie werkt dan niet meer) en iedereen moet na deze update één keer opnieuw inloggen. **Traefik-dashboard (8081)** heeft geen inlog en luistert nu standaard alleen op `127.0.0.1` van de LXC (`TRAEFIK_DASHBOARD_BIND` in `.env` om het bewust op je LAN te zetten). **Herstellen** zet de regels `GITHUB_REPO`, `GITHUB_BRANCH` en `GITHUB_TOKEN` uit een back-up niet meer terug (daar komt de code van de volgende update vandaan en die draait als root), en een update weigert een ongeldige repository- of branchnaam. **Containers:** het dashboard controleert twee keer per dag (via de update-helper en de registers van Docker Hub, GitHub, Quay en Google) of Traefik, Authelia, CrowdSec en cloudflared een nieuwere image hebben, toont dat bij *Systeem → Containers* en stuurt een melding (aan te zetten bij Meldingen). De knop *Containers bijwerken* maakt eerst een back-up en haalt dan de nieuwste images op. Niets wordt vanzelf bijgewerkt. |
 | 1.5.3 | De updateknop controleert na het bijwerken Docker's eigen healthcheck van het dashboard in plaats van een aanvraag vanaf de host (die een 403 kon geven en een onterechte foutmelding veroorzaakte). |
 | 1.5.2 | *Nu controleren* ziet een nieuwe versie direct, zonder te wachten op de cache van GitHub. |
 | 1.5.1 | De updateknop zegt *Geen update beschikbaar* als je al de nieuwste versie hebt, en weigert een oudere versie te installeren. |

@@ -375,7 +375,7 @@ finish() {
   else
     echo -e "  Wachtwoord:         (zelf gekozen)"
   fi
-  echo -e "  Traefik-dashboard:  ${BL}http://$ip:8081${CL}"
+  echo -e "  Traefik-dashboard:  ${BL}alleen op de LXC zelf${CL} (ssh -L 8081:127.0.0.1:8081 root@$ip)"
   echo -e "  Container root-pw:  $ROOT_PW"
   echo
   if [ "$1" = 0 ]; then

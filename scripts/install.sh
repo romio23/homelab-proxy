@@ -44,5 +44,5 @@ IP=$(hostname -I | awk '{print $1}')
 echo
 echo "Klaar!"
 echo "  Dashboard:         http://$IP:8080"
-echo "  Traefik-dashboard: http://$IP:8081"
+echo "  Traefik-dashboard: alleen op de LXC zelf (ssh -L 8081:127.0.0.1:8081 root@$IP)"
 echo "  Logs:              docker compose -f $DIR/docker-compose.yml logs -f"

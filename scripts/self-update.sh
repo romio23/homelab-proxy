@@ -29,9 +29,32 @@ ARG="${ARG:-}"
 STARTED=$(date +%s); FROM=""; TO=""
 ver() { grep -ho '[0-9][0-9.]*' "$1" 2>/dev/null | head -1; }
 clean() { printf '%s' "$1" | tr -d '"\\' | tr '\n' ' ' | cut -c1-300; }
+# Naar data/ schrijft dit script (als root) alleen via een nieuw, willekeurig genoemd bestand (mktemp maakt het exclusief
+# aan en volgt geen koppeling) en dan een rename. data/ is ook beschrijfbaar voor de dashboard-container: een koppeling
+# die daar op een vaste naam (zoals update-status.json.tmp) is neergelegd mag nooit een willekeurig bestand overschrijven.
+put_data() { # doelbestand (in data/); inhoud op stdin
+  local t; t=$(mktemp "$APP_DIR/data/.put.XXXXXX") || return 1
+  cat > "$t" && chmod 644 "$t" && mv -f "$t" "$1" || { rm -f "$t"; return 1; }
+}
 status() { # state step [message]
   printf '{"state":"%s","action":"%s","step":"%s","from":"%s","to":"%s","started":%s,"updated":%s,"message":"%s"}\n' \
-    "$1" "$ACTION" "$(clean "$2")" "$FROM" "$TO" "$STARTED" "$(date +%s)" "$(clean "${3:-}")" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+    "$1" "$ACTION" "$(clean "$2")" "$FROM" "$TO" "$STARTED" "$(date +%s)" "$(clean "${3:-}")" | put_data "$STATUS"
+}
+# Welke image-digests staan er lokaal? Het dashboard vergelijkt die met de registers (zie dashboard/app/images.py).
+snapshot_images() {
+  {
+    printf '{"updated":%s,"images":[' "$(date +%s)"
+    first=1
+    for im in $(docker compose config --images 2>/dev/null | sort -u); do
+      case "$im" in *[!A-Za-z0-9._:/-]*|"") continue ;; esac
+      digs=$(docker image inspect --format '{{join .RepoDigests ","}}' "$im" 2>/dev/null | tr ',' '\n' | sed 's/^.*@//' | grep -E '^sha256:[0-9a-f]{64}$' | paste -sd, - || true)
+      [ "$first" = 1 ] || printf ','
+      first=0
+      if [ -n "$digs" ]; then list="\"$(printf '%s' "$digs" | sed 's/,/","/g')\""; else list=""; fi
+      printf '{"image":"%s","digests":[%s]}' "$im" "$list"
+    done
+    printf ']}\n'
+  } | put_data "$APP_DIR/data/image-status.json"
 }
 fail() { status error "$1" "$2"; echo "FOUT: $2" >&2; exit 1; }
 wait_healthy() {
@@ -57,6 +80,9 @@ mkdir -p backups
 
 case "$ACTION" in
 update)
+  # Waar de code vandaan komt moet een gewone GitHub-naam zijn (dit script draait als root en voert die code uit)
+  [[ "$GITHUB_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_REPO" != *..* ]] || fail "Controle" "GITHUB_REPO in .env is geen eigenaar/repository"
+  [[ "$GITHUB_BRANCH" =~ ^[A-Za-z0-9._/-]+$ && "$GITHUB_BRANCH" != *..* ]] || fail "Controle" "GITHUB_BRANCH in .env is ongeldig"
   status running "Nieuwe versie ophalen"
   mkdir -p "$TMP/src"
   if [ -n "$GITHUB_TOKEN" ]; then URL="https://api.github.com/repos/$GITHUB_REPO/tarball/$GITHUB_BRANCH"; AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
@@ -79,7 +105,24 @@ update)
   status running "Wachten tot het dashboard antwoordt"
   wait_healthy || fail "Controle" "Dashboard antwoordt niet na de update. Kijk met: docker compose logs dashboard"
   TO=$(ver dashboard/app/version.py)
+  snapshot_images
   status ok "Klaar" "Bijgewerkt van ${FROM:-?} naar ${TO:-?}"
+  ;;
+images)
+  # Alleen kijken. Geen status-bestand: dit hoort niet als 'update bezig' in het dashboard te verschijnen.
+  snapshot_images
+  ;;
+containers)
+  # Containers bijwerken zonder nieuwe code: back-up, nieuwste images ophalen, herstarten (scripts/update.sh).
+  status running "Back-up maken"
+  mkdir -p authelia crowdsec/config
+  tar czf "backups/backup-$(date +%Y%m%d-%H%M%S).tgz" --exclude=data/backups data authelia crowdsec/config traefik/letsencrypt .env secrets     || fail "Back-up" "Back-up maken mislukt; er is niets gewijzigd"
+  status running "Nieuwste images ophalen en containers herstarten (kan enkele minuten duren)"
+  SKIP_BACKUP=1 bash scripts/update.sh >"$TMP/update.log" 2>&1 || fail "Containers" "Bijwerken mislukt: $(tail -3 "$TMP/update.log" | tr '\n' ' ')"
+  status running "Wachten tot het dashboard antwoordt"
+  wait_healthy || fail "Controle" "Dashboard antwoordt niet na het bijwerken. Kijk met: docker compose logs dashboard"
+  snapshot_images
+  status ok "Klaar" "Containers bijgewerkt"
   ;;
 restore)
   [[ "$ARG" =~ ^backup-[0-9]{8}-[0-9]{6}\.tgz$ ]] || fail "Controle" "Ongeldige back-upnaam"
@@ -97,8 +140,16 @@ restore)
   status running "Containers stoppen"
   docker compose stop dashboard gate authelia traefik >/dev/null 2>&1 || true
   status running "Bestanden terugzetten"
+  # Een back-up (of een bestand dat iemand in data/backups/ legt) mag niet bepalen waar de volgende update vandaan komt:
+  # dat script draait als root. De GITHUB_*-regels van de huidige .env blijven dus altijd gelden.
+  KEEP_GH="$TMP/github.env"; grep -E '^GITHUB_(REPO|BRANCH|TOKEN)=' .env > "$KEEP_GH" 2>/dev/null || : > "$KEEP_GH"
   rm -f data/dashboard.db-wal data/dashboard.db-shm authelia/db.sqlite3-wal authelia/db.sqlite3-shm
   tar xzf "$F" -C "$APP_DIR" --no-same-owner || { docker compose up -d >/dev/null 2>&1; fail "Terugzetten" "Uitpakken mislukt; de oude situatie is bewaard in backups/pre-restore-*.tgz"; }
+  if [ -f .env ]; then
+    grep -vE '^GITHUB_(REPO|BRANCH|TOKEN)=' .env > "$TMP/env.new" || true
+    cat "$KEEP_GH" >> "$TMP/env.new"
+    cat "$TMP/env.new" > .env
+  fi
   chmod 600 .env 2>/dev/null; chmod 700 data secrets 2>/dev/null; chmod 600 secrets/transip.key 2>/dev/null
   status running "Containers starten"
   docker compose up -d >"$TMP/up.log" 2>&1 || fail "Containers" "Starten mislukt: $(tail -3 "$TMP/up.log" | tr '\n' ' ')"

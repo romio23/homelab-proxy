@@ -20,7 +20,10 @@ services:
     ports:
       - "80:80"        # HTTP (wordt doorgestuurd naar HTTPS)
       - "443:443"      # HTTPS — deze twee forward je vanaf de MikroTik (niet nodig bij alleen Tunnel)
-      - "8081:8080"    # Traefik's eigen dashboard (alleen LAN, NIET forwarden)
+      # Traefik's eigen dashboard heeft geen inlog: standaard alleen bereikbaar op de LXC zelf (127.0.0.1).
+      # Van buiten via een SSH-tunnel:  ssh -L 8081:127.0.0.1:8081 root@<ip-van-de-lxc>
+      # Bewust op je LAN zetten kan met TRAEFIK_DASHBOARD_BIND=<LAN-ip> in .env. NOOIT forwarden.
+      - "${TRAEFIK_DASHBOARD_BIND:-127.0.0.1}:8081:8080"
     environment:
       # lego (de ACME-client in Traefik) gebruikt deze voor de DNS-01 challenge
       - TRANSIP_ACCOUNT_NAME=${TRANSIP_LOGIN:-}

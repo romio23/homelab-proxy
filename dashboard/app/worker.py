@@ -255,6 +255,17 @@ async def check_update():
                             key=f"update:{info['latest']}", cooldown=30 * 86400, level="info")
 
 
+async def check_images():
+    from . import images, notify
+    info = await images.refresh(force=True)
+    if info["updates"]:
+        names = ", ".join(sorted(i.split("/")[-1] for i in info["updates"]))
+        sig = ",".join(sorted(r["image"] + (r["latest"] or "") for r in info["images"] if r.get("update")))
+        await notify.notify("images", f"Nieuwere versie van een container: {names}",
+                            "Werk de containers bij in het dashboard via Systeem → Containers.",
+                            key="images:" + sig, cooldown=30 * 86400, level="info")
+
+
 async def refresh_cf_ips():
     ips = await fetch_cf_ips()
     if ips != traefik_cfg.CF_IPS:
@@ -290,4 +301,5 @@ def start() -> list[asyncio.Task]:
         asyncio.create_task(_loop(block_stats, 60, 45)),
         asyncio.create_task(_loop(check_update, 6 * 3600, 60)),
         asyncio.create_task(_loop(scheduled_backup, 3600, 120)),
+        asyncio.create_task(_loop(check_images, 12 * 3600, 150)),
     ]

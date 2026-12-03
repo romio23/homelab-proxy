@@ -15,8 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import (activity, authelia, backup, blockstats, certs, config, db, history, hosttest, notify, oidc, proxmox, scan, security,
-               traefik_cfg, updater, worker)
+from . import (activity, authelia, backup, blockstats, certs, config, db, history, hosttest, images, notify, oidc, proxmox, scan, security,
+               sessions, traefik_cfg, updater, worker)
 from .version import __version__
 from .cloudflare import CFError, client as cf
 from .transip import TransIPError, client as transip
@@ -66,7 +66,7 @@ async def guard(request: Request, call_next):
 
     path = request.url.path
     if path.startswith("/api/") and path not in ("/api/login", "/api/me"):
-        if not request.session.get("user"):
+        if not (request.session.get("user") and sessions.valid(request.session.get("sid"))):
             return JSONResponse({"detail": "Niet ingelogd"}, status_code=401)
     resp = await call_next(request)
     resp.headers["X-Frame-Options"] = "DENY"
@@ -93,26 +93,37 @@ async def healthz():
 async def login(body: LoginIn, request: Request):
     if not config.ADMIN_PASSWORD:
         raise HTTPException(503, "ADMIN_PASSWORD is niet ingesteld in .env")
-    ok_user = hmac.compare_digest(body.username, config.ADMIN_USER)
+    ip = request.client.host if request.client else "?"
+    wait = sessions.begin_attempt(ip)          # telt de poging meteen mee, ook bij gelijktijdige pogingen
+    if wait:
+        db.log("warn", "auth", f"Login geblokkeerd (te veel pogingen) vanaf {ip}")
+        raise HTTPException(429, f"Te veel inlogpogingen. Probeer het over {int(wait // 60) + 1} minuten opnieuw.",
+                            headers={"Retry-After": str(int(wait) + 1)})
+    ok_user = hmac.compare_digest(body.username.encode(), config.ADMIN_USER.encode())
     ok_pw = hmac.compare_digest(body.password.encode(), config.ADMIN_PASSWORD.encode())
     if not (ok_user and ok_pw):
-        db.log("warn", "auth", f"Mislukte login voor '{body.username}' vanaf {request.client.host}")
+        db.log("warn", "auth", f"Mislukte login voor '{body.username[:64]}' vanaf {ip}")
         await asyncio.sleep(1)
         raise HTTPException(401, "Onjuiste gebruikersnaam of wachtwoord")
+    sessions.succeeded(ip)
+    request.session.clear()
     request.session["user"] = body.username
-    db.log("info", "auth", f"{body.username} ingelogd vanaf {request.client.host}")
+    request.session["sid"] = sessions.create()
+    db.log("info", "auth", f"{body.username} ingelogd vanaf {ip}")
     return {"user": body.username}
 
 
 @app.post("/api/logout")
 async def logout(request: Request):
+    sessions.revoke(request.session.get("sid"))      # ook een gekopieerde cookie werkt daarna niet meer
     request.session.clear()
     return {"ok": True}
 
 
 @app.get("/api/me")
 async def me(request: Request):
-    return {"user": request.session.get("user")}
+    ok = request.session.get("user") and sessions.valid(request.session.get("sid"))
+    return {"user": request.session.get("user") if ok else None}
 
 
 # ---------------- overzicht ----------------
@@ -253,6 +264,8 @@ def _validate_host(b: HostIn, host_id: int | None = None):
 
 def _auth_hash(pw: str) -> str:
     # Traefik accepteert bcrypt; $2y$-prefix voor maximale compatibiliteit
+    if len(pw.encode()) > 72:      # bcrypt kan niet meer dan 72 bytes hashen (bcrypt 5 weigert het in plaats van af te kappen)
+        raise HTTPException(400, "Het wachtwoord voor basic-auth mag maximaal 72 tekens (bytes) lang zijn")
     return bcrypt.hashpw(pw.encode(), bcrypt.gensalt(rounds=10)).decode().replace("$2b$", "$2y$", 1)
 
 
@@ -1143,6 +1156,25 @@ async def update_check():
 async def update_start():
     try:
         updater.request("update")
+    except updater.UpdateError as e:
+        raise HTTPException(400, str(e)) from None
+    return updater.info()
+
+
+@app.get("/api/system/images")
+async def images_info():
+    return await images.ensure()
+
+
+@app.post("/api/system/images/check")
+async def images_check():
+    return await images.refresh(force=True)
+
+
+@app.post("/api/system/containers/update")
+async def containers_update():
+    try:
+        updater.request("containers")
     except updater.UpdateError as e:
         raise HTTPException(400, str(e)) from None
     return updater.info()

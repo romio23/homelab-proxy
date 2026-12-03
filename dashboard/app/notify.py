@@ -18,6 +18,7 @@ EVENTS = {
     "cert_expiry": "Een certificaat verloopt binnenkort (14, 7 en 3 dagen van tevoren)",
     "block_spike": "Veel geblokkeerde verzoeken in korte tijd",
     "update": "Er is een nieuwe versie beschikbaar",
+    "images": "Er is een nieuwere versie van een container (Traefik, Authelia, CrowdSec, cloudflared)",
     "backup_failed": "Een back-up is mislukt",
 }
 CHANNELS = ("email", "ntfy", "telegram", "prowl", "webhook")

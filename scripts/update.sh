@@ -16,7 +16,12 @@ if [ -z "${SKIP_BACKUP:-}" ]; then
   echo ">> Back-up: backups/backup-$TS.tgz"
 fi
 bash scripts/install-updater.sh || true
-docker compose pull traefik authelia crowdsec
+PULL="traefik authelia crowdsec"
+# cloudflared alleen meenemen als je de tunnel gebruikt (COMPOSE_PROFILES=cloudflare in .env)
+grep -qE '^COMPOSE_PROFILES=.*cloudflare' .env && PULL="$PULL cloudflared"
+docker compose pull $PULL
+# --pull: ook het basisimage (python) opnieuw ophalen, zodat beveiligingsfixes daarin meekomen
+docker compose build --pull dashboard gate
 docker compose up -d --build
 docker image prune -f >/dev/null
 echo ">> Bijgewerkt."

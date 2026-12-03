@@ -90,15 +90,20 @@ def request(action: str = "update", arg: str = "") -> None:
         raise UpdateError("Er loopt al een update of herstelactie")
     if REQUEST.exists():
         raise UpdateError("Er staat al een verzoek klaar")
-    if action not in ("update", "restore"):
+    if action not in ("update", "restore", "containers", "images"):
         raise UpdateError("Onbekende actie")
     if action == "update" and not info()["available"]:
         raise UpdateError("Er is geen nieuwere versie dan je huidige; bijwerken is niet nodig")
     if action == "restore" and not re.fullmatch(r"backup-[0-9]{8}-[0-9]{6}\.tgz", arg):
         raise UpdateError("Ongeldige back-upnaam")
-    STATUS.write_text(json.dumps({"state": "running", "action": action, "step": "Verzoek klaargezet",
-                                  "from": __version__, "started": time.time(), "updated": time.time()}))
+    if action != "restore":
+        arg = ""                                           # alleen restore heeft een argument
+    if action != "images":                                 # 'images' is alleen kijken: geen 'bezig'-melding
+        STATUS.write_text(json.dumps({"state": "running", "action": action, "step": "Verzoek klaargezet",
+                                      "from": __version__, "started": time.time(), "updated": time.time()}))
     tmp = REQUEST.with_suffix(".tmp")
     tmp.write_text(f"{action} {arg}".strip() + "\n")
     os.replace(tmp, REQUEST)
-    db.log("warn", "systeem", f"{'Update' if action == 'update' else 'Herstellen ' + arg} gestart vanuit het dashboard")
+    if action != "images":
+        what = {"update": "Update", "containers": "Containers bijwerken"}.get(action, "Herstellen " + arg)
+        db.log("warn", "systeem", f"{what} gestart vanuit het dashboard")
