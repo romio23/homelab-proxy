@@ -144,7 +144,7 @@ else:
     open(os.path.join(app, "dashboard", "app", "version.py"), "w").write('__version__ = "1.0.0"\n')
     open(os.path.join(app, ".env"), "w", newline="\n").write("ADMIN_PASSWORD=keep\nGITHUB_REPO=good/repo\nGITHUB_BRANCH=main\nGITHUB_TOKEN=tok\n")
     for n in ("docker", "curl"):
-        open(os.path.join(app, "bin", n), "w", newline="\n").write("#!/bin/sh\necho 200\nexit 0\n")
+        open(os.path.join(app, "bin", n), "w", newline="\n").write("#!/bin/sh\n%sexit 0\n" % ("echo 200\n" if n == "curl" else ""))
     # a crafted backup: valid layout, but with an .env that points the updater at another repository
     stage = os.path.join(d, "stage"); os.makedirs(os.path.join(stage, "data")); os.makedirs(os.path.join(stage, "secrets"))
     open(os.path.join(stage, "data", "dashboard.db"), "w").write("db")
