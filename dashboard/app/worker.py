@@ -95,6 +95,20 @@ def _record_name(sub: str) -> str:
     return "@" if sub in ("", "@") else sub
 
 
+def _log_once(level: str, msg: str, repeat_after: float = 24 * 3600):
+    """Logt een melding die elke DNS-controle terugkomt maar één keer, en opnieuw na repeat_after seconden
+    (of zodra de melding verandert). Zo loopt het logboek niet vol met dezelfde regel."""
+    seen = json.loads(db.get_setting("dns_log_seen", "{}") or "{}")
+    now = time.time()
+    seen = {k: v for k, v in seen.items() if now - v < repeat_after}
+    if msg in seen:
+        return False
+    seen[msg] = now
+    db.set_setting("dns_log_seen", json.dumps(dict(list(seen.items())[-100:])))
+    db.log(level, "dns", msg)
+    return True
+
+
 async def _transip_domain(d: dict, ip: str, out: list):
     managed_before = set(json.loads(db.get_setting(_managed_key(d["name"]), "[]")))
     wanted = {_record_name(h["subdomain"]) for h in db.query(
@@ -104,7 +118,10 @@ async def _transip_domain(d: dict, ip: str, out: list):
         res = await transip.ensure_record(d["name"], name, ip)
         if res != "ok":
             out.append(res)
-            db.log("info", "dns", res)
+            if res.startswith("overgeslagen"):
+                _log_once("info", res)
+            else:
+                db.log("info", "dns", res)
     for name in sorted(managed_before - wanted):
         res = await transip.remove_record(d["name"], name)
         out.append(res)
@@ -130,7 +147,10 @@ async def _cloudflare_domain(d: dict, ip: str | None, out: list):
             wanted[name] = {"type": "A", "content": ip, "proxied": h["expose"] == "cf_proxy"}
     for res in await cf.sync_zone(d["name"], wanted):
         out.append(res)
-        db.log("warn" if res.startswith("overgeslagen") else "info", "dns", res)
+        if res.startswith("overgeslagen"):
+            _log_once("warn", res)
+        else:
+            db.log("info", "dns", res)
     if any(h["expose"] == "cf_proxy" for h in hosts) and not db.get_setting(f"cf_ssl_strict:{d['name']}"):
         try:
             res = await cf.ensure_ssl_strict(d["name"])
@@ -207,7 +227,7 @@ async def sync_dns(force_ip: bool = True) -> list[str]:
                         await _transip_domain(d, ip, out)
             except (TransIPError, CFError) as e:
                 out.append(f"{d['name']}: {e}")
-                db.log("error", "dns", f"{d['name']}: {e}")
+                _log_once("error", f"{d['name']}: {e}", repeat_after=6 * 3600)   # dezelfde fout niet elke 5 minuten
 
         await _cloudflare_edge(out)
 

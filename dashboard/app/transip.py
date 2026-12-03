@@ -96,8 +96,11 @@ class TransIP:
                         {"dnsEntry": {"name": name, "expire": ttl, "type": rtype, "content": content}})
 
     async def delete_dns(self, domain: str, name: str, rtype: str, content: str, ttl: int):
-        await self._req("DELETE", f"/domains/{domain}/dns",
-                        {"dnsEntry": {"name": name, "expire": ttl, "type": rtype, "content": content}})
+        try:
+            await self._req("DELETE", f"/domains/{domain}/dns",
+                            {"dnsEntry": {"name": name, "expire": ttl, "type": rtype, "content": content}})
+        except TransIPError as e:   # zeg erbij welk record het was: TransIP noemt vaak een ander record in de zone
+            raise TransIPError(f"verwijderen van {rtype} {_fq(name, domain)} ({content}) mislukt: {e}") from None
 
     async def ensure_record(self, domain: str, name: str, ip: str, ttl: int = 300) -> str:
         """Zorgt dat name.domain een A-record naar ip heeft. Geeft terug wat er gebeurde."""
